@@ -309,8 +309,20 @@ def _start_telegram(httpd) -> None:
     telegram_service(bare._agent_sessions).start_if_enabled()
 
 
+def _resume_a2a(httpd) -> None:
+    """With the server: the tasks of other programs that it left halfway go on."""
+    handler = httpd.RequestHandlerClass
+    bare = handler.__new__(handler)
+    bare.server = httpd
+    try:
+        a2a_server.resume(bare._agent_sessions)
+    except Exception as exc:                                    # noqa: BLE001 - the server starts anyway
+        print(f"[server] warning: a2a: the tasks left halfway could not be taken up: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
+
 def stop_sessions() -> None:
     """The server ends: the conversations' processes end with it (the next start finds the conversations again)."""
+    a2a_server.shutdown()
     if _TELEGRAM is not None:
         _TELEGRAM.stop()
     netwatch_api.stop()
@@ -1111,7 +1123,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 self._json(404, {"error": {"message": "not found"}})
 
-        do_DELETE = do_PATCH = do_PUT
+        do_PATCH = do_PUT
+
+        def do_DELETE(self):
+            if a2a_server.owns(request_path(self.path)):
+                return a2a_server.handle(self, "DELETE", request_path(self.path), self._agent_sessions, self._body)
+            self.do_PUT()
 
         @starting_guard
         def do_GET(self):
@@ -1126,6 +1143,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/outbox":
                 return outbox_api.get(self)
+            if path == "/api/outbox/box":
+                return self._outbox_box(lambda: outbox_api.box(parse_qs(urlsplit(self.path).query)))
             if not getattr(svc, "web", True) and (path == "" or path.startswith(("/web/", "/fonts/"))):
                 return self._no_web(path)                              # --no-web: the API only
             if path.startswith("/fonts/"):
@@ -1752,6 +1771,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return a2a_server.handle(self, "POST", request_path(self.path), self._agent_sessions, self._body)
             if request_path(self.path) in ("/api/outbox", "/api/outbox/ack"):
                 return outbox_api.post(self, request_path(self.path), self._body)
+            if request_path(self.path) == "/api/outbox/box":
+                return self._outbox_box(lambda: outbox_api.box_post(json_request(self._body(1 << 17) or b"{}")))
             if router.paused and request_path(self.path) == "/models/load":    # a paused server loads nothing, whichever route would take it
                 self._discard_body()
                 return self._starting(ServerPaused("the server is paused; POST /wake before loading a model"))
@@ -3559,6 +3580,21 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(500, {"error": {"type": "server_error", "message": f"cannot keep the setting: {e.strerror or e}"}})
             print(f"[server] computer control {'on' if out['enabled'] else 'off'}, screen {out['monitor'] or 'all'}, backend {out['backend']}", flush=True)
             self._json(200, out)
+
+        def _outbox_box(self, work):
+            """The person's page of the Outbox and the agent's tools."""
+            if self.engine_listener:
+                return self._json(404, {"error": {"type": "not_found", "message": "not found"}})
+            if not self._authorized():
+                return None
+            try:
+                return self._json(200, work())
+            except KeyError:
+                return self._json(404, {"error": {"type": "not_found", "message": "no such message"}})
+            except BadBody as e:
+                return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except ValueError as e:
+                return self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
 
         def _a2a_post(self, path):
             try:
@@ -7357,6 +7393,7 @@ def start_harness(httpd) -> None:
     threading.Thread(target=_start_routines, daemon=True, name="routines-start").start()
     threading.Thread(target=netwatch_api.start_if_enabled, daemon=True, name="netwatch-start").start()
     threading.Thread(target=_start_telegram, args=(httpd,), daemon=True, name="telegram-start").start()
+    threading.Thread(target=_resume_a2a, args=(httpd,), daemon=True, name="a2a-resume").start()
     threading.Thread(target=rea_api.start_if_enabled, args=(lambda: _CAPS.rescan() if _CAPS is not None else None,), daemon=True, name="rea-start").start()
     threading.Thread(target=canary_api.reattach, daemon=True, name="canary-reattach").start()
     if getattr(svc, "keys", None) is None:

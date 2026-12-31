@@ -36,9 +36,14 @@ class _Programs:
     def _read(self) -> Dict[str, str]:
         try:
             data = json.loads(userdata.path(STATE_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError:                              # not there, or held for a moment by a writer
             return {}
-        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            userdata.set_aside_damaged(userdata.path(STATE_FILE))
+            return {}
+        return {str(k): str(v) for k, v in data.items()}
 
     def get(self, key: str) -> Optional[str]:
         with self._lock:
@@ -50,7 +55,9 @@ class _Programs:
             data[key] = sid
             path = userdata.path(STATE_FILE)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            userdata.replace_file(tmp, path)
 
     def turn(self, key: str) -> threading.Lock:
         with self._lock:
@@ -115,10 +122,11 @@ class Cancelled(Exception):
 
 
 def run(sessions, key: str, prompt: str, alive: Callable[[], None], cancelled: Optional[Callable[[], bool]] = None, asked: Optional[list] = None,
-        mode: str = MODE, confirm: bool = True) -> str:
+        mode: str = MODE, confirm: bool = True, said: Optional[Callable[[str], None]] = None, back: bool = False) -> str:
     """Sends the prompt to the program's conversation and waits for the agent's final answer. `alive` is called while it works; `cancelled` is asked
     every turn of the wait, and when it says yes the agent is stopped (Cancelled); a question for the person is also put in `asked` when one is given.
-    `mode` is the mode a new conversation starts in; with `confirm` off the agent's requests for a confirmation are declined instead of accepted."""
+    `mode` is the mode a new conversation starts in; with `confirm` off the agent's requests for a confirmation are declined instead of accepted. `said` is
+    given what the agent says on its way to the final answer. `back`: the request is one the server left halfway, and the prompt holds it whole."""
     with PROGRAMS.turn(key or uuid.uuid4().hex):
         sid = PROGRAMS.get(key) if key else None
         if sid is not None:
@@ -133,6 +141,8 @@ def run(sessions, key: str, prompt: str, alive: Callable[[], None], cancelled: O
             if key:
                 PROGRAMS.put(key, sid)
         cursor = int(sessions.events(sid, 0).get("next") or 0)
+        if back:
+            sessions.forget_unconfirmed(sid)            # else the request the agent had not taken yet would come to it twice
         sessions.send(sid, prompt)
         answer, pieces, beat = "", [], time.monotonic()
         while True:
@@ -145,6 +155,8 @@ def run(sessions, key: str, prompt: str, alive: Callable[[], None], cancelled: O
                 if kind == "delta" and ev.get("kind") == "content":
                     pieces.append(str(ev.get("text") or ""))
                 elif kind == "agent" and isinstance(ev.get("data"), dict) and ev["data"].get("type") == "assistant":
+                    if said is not None and answer.strip():
+                        said(answer.strip())
                     answer, pieces = str(ev["data"].get("content") or ""), []
                 elif kind == "ask" and ev.get("mode") == "confirm" and not ev.get("free") and ev.get("id"):
                     sessions.answer(sid, ev["id"], "confirm" if confirm else "cancel")          # full automatic authorization, or none

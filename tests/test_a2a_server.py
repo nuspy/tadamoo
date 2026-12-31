@@ -57,6 +57,9 @@ class Sessions:
     def cancel(self, sid):
         self.cancelled.append(sid)
 
+    def forget_unconfirmed(self, sid):
+        self.forgotten = getattr(self, "forgotten", []) + [sid]
+
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
@@ -64,6 +67,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setenv("TADAMOO_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(external_agent, "POLL_S", 0.02)
     a2a.TASKS._by_id.clear()
+    a2a.STOPPING.clear()
     sessions = Sessions(tmp_path / "outputs")
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -73,9 +77,11 @@ def server(tmp_path, monkeypatch):
         def log_message(self, *a):
             pass
 
-        def _json(self, status, body):
+        def _json(self, status, body, headers=None):
             data = json.dumps(body).encode()
             self.send_response(status)
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -93,6 +99,9 @@ def server(tmp_path, monkeypatch):
         def do_POST(self):
             self._go("POST")
 
+        def do_DELETE(self):
+            self._go("DELETE")
+
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
@@ -101,8 +110,8 @@ def server(tmp_path, monkeypatch):
         agent = sessions
         key = a2a.KEYS.create("TaDaJuu")
 
-        def call(self, method, path, body=None, key="own"):
-            headers = {"Content-Type": "application/json"}
+        def call(self, method, path, body=None, key="own", more=None):
+            headers = {"Content-Type": "application/json", **(more or {})}
             token = self.key if key == "own" else key
             if token:
                 headers["Authorization"] = "Bearer " + token
@@ -143,7 +152,7 @@ def test_the_card_is_public_complete_and_read_by_our_own_client(server):
     status, card = server.call("GET", "/.well-known/agent-card.json", key=None)
     assert status == 200 and card["name"] == "TaDaMoo"
     assert card["supportedInterfaces"][0]["protocolBinding"] == "HTTP+JSON" and card["supportedInterfaces"][0]["url"].endswith("/a2a")
-    assert [s["id"] for s in card["skills"]] == ["media.immagine", "media.video", "media.audio", "browser", "desktop", "codice", "ricerca", "api"]
+    assert [s["id"] for s in card["skills"]] == ["media.immagine", "media.video", "media.audio", "browser", "desktop", "codice", "ricerca", "api", "outbox"]
     client = A2AClient(server.base, token=server.key)
     assert client.discover()["name"] == "TaDaMoo"
 

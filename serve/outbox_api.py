@@ -1,92 +1,23 @@
-"""L'outbox: messaggi che TaDaMoo lascia per Buddy, che li legge con polling in uscita.
+"""The Outbox: messages left for an agent that reads them when it wants, by asking (polling). Nothing has to be able to call the reader.
 
-  POST /api/outbox       {"from": ..., "text": ...} -> deposita un messaggio (da questa PC o con una chiave valida)
-  GET  /api/outbox       i messaggi non ancora confermati (Authorization: Bearer, una chiave dei client A2A)
-  POST /api/outbox/ack   {"id": "..."} -> marca un messaggio come letto (Bearer)
+  POST /api/outbox         {"text", "from"?, "to"?, "subject"?, "reply_to"?, "task"?} -> leaves a message (from this PC, or with a key: the sender is then the key's client)
+  GET  /api/outbox         what waits for the client of the key (Authorization: Bearer, an A2A client's key); ?after=<seq>, ?limit=<n>
+  POST /api/outbox/ack     {"id"} or {"ids": [...]} -> the client has handled them
+  GET  /api/outbox/count   only how many wait: for the key's client, or for any client when no key is sent
+  GET  /api/outbox/box     the person's page and the agent's tools, on this PC: ?view=all (every message, newest first, ?before=<seq>), ?id=<id>, or what waits for TaDaMoo
+  POST /api/outbox/box     {"action": "leave" | "confirm" | "delete", ...}: the same two
 
-I messaggi stanno in `outbox.json` nella cartella dati di TaDaMoo e sopravvivono a un riavvio del server.
-Ogni messaggio: id univoco, from, text, timestamp (ISO 8601), done.
-"""
+The messages are in serve/outbox_store.py. How an agent that does not know the Outbox learns it: serve/outbox_guide.py."""
 from __future__ import annotations
 
 import json
-import threading
-import uuid
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, urlsplit
 
-from serve import a2a_server, netaddr, settings, userdata
+from serve import a2a_server, netaddr, settings
+from serve.outbox_store import HARNESS, SENDER_MAX, TEXT_MAX, ack, count, delete, deposit, get as message_of, newest, pending  # noqa: F401 - the store's own names
 
-OUTBOX_FILE = "outbox.json"
-TEXT_MAX = 20_000
-SENDER_MAX = 60
-_lock = threading.Lock()
-
-
-def _path() -> Path:
-    return userdata.path(OUTBOX_FILE)
-
-
-def _read() -> List[Dict[str, Any]]:
-    """The messages. A file that cannot be read as a list is not lost: it is kept aside (userdata.set_aside_damaged) and the box starts again."""
-    try:
-        data = json.loads(_path().read_text(encoding="utf-8"))
-    except OSError:                                              # not there, or held for a moment by a writer: nothing is moved
-        return []
-    except ValueError:
-        userdata.set_aside_damaged(_path())
-        return []
-    if not isinstance(data, list):
-        userdata.set_aside_damaged(_path())
-        return []
-    return [m for m in data if isinstance(m, dict)]
-
-
-def _write(messages: List[Dict[str, Any]]) -> None:
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(messages, ensure_ascii=False, indent=1), encoding="utf-8")
-    userdata.replace_file(tmp, path)
-
-
-def deposit(sender: str, text: str) -> Dict[str, Any]:
-    """Un messaggio nuovo, non ancora letto."""
-    message = {
-        "id": uuid.uuid4().hex,
-        "from": (sender or "TaDaMoo").strip()[:SENDER_MAX] or "TaDaMoo",
-        "text": text[:TEXT_MAX],
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "done": False,
-    }
-    with _lock:
-        messages = _read()
-        messages.append(message)
-        _write(messages)
-    return message
-
-
-def pending() -> List[Dict[str, Any]]:
-    """I messaggi non ancora confermati, in ordine di arrivo."""
-    return [m for m in _read() if not m.get("done")]
-
-
-def count() -> int:
-    """Quanti messaggi non ancora confermati: per un polling senza contenuto."""
-    return sum(1 for m in _read() if not m.get("done"))
-
-
-def ack(message_id: str) -> bool:
-    """Marca un messaggio come letto; False quando non c'è."""
-    with _lock:
-        messages = _read()
-        for m in messages:
-            if m.get("id") == message_id:
-                m["done"] = True
-                _write(messages)
-                return True
-    return False
+LIMIT_MAX = 200
 
 
 def _bearer(handler) -> str:
@@ -117,46 +48,133 @@ def _error(handler, status: int, message: str, code: str = "") -> None:
     handler._json(status, {"error": {"code": status, "status": code or ("INVALID_ARGUMENT" if status < 500 else "INTERNAL"), "message": message}})
 
 
+def names() -> List[str]:
+    """Who a message can be for: the clients with a key, and TaDaMoo itself."""
+    return [k["name"] for k in a2a_server.KEYS.names()] + [HARNESS]
+
+
+def recipient(name: Any, tell: bool) -> str:
+    """The reader's name as it is kept; empty for everyone. ValueError when there is none by that name (`tell`: and the names there are)."""
+    wanted = str(name or "").strip()
+    if not wanted:
+        return ""
+    found = next((n for n in names() if n.lower() == wanted.lower()), None)
+    if found is None:
+        raise ValueError(f"no agent called {wanted[:60]!r} has a key here" + (": there are " + ", ".join(names()) if tell else ""))
+    return found
+
+
+def _message(req: Dict[str, Any], sender: str, tell: bool) -> Dict[str, Any]:
+    if not isinstance(req.get("text"), str) or not req["text"].strip():
+        raise ValueError('send {"text": ...}, and if you want "to", "subject", "reply_to", "task"')
+    for field in ("subject", "reply_to", "task"):
+        if req.get(field) is not None and not isinstance(req[field], str):
+            raise ValueError(f"{field} is text")
+    if len(req["text"]) > TEXT_MAX:
+        raise ValueError(f"the text is longer than {TEXT_MAX} characters")
+    return deposit(sender, req["text"], recipient(req.get("to"), tell), req.get("subject") or "", req.get("reply_to") or "", req.get("task") or "")
+
+
+def _request(handler, read_body) -> Optional[Dict[str, Any]]:
+    """The JSON object of the request; None when it was refused (and answered)."""
+    try:
+        req = json.loads(read_body(1 << 17) or b"{}")
+    except Exception as e:                                          # noqa: BLE001 - a body that cannot be read or parsed
+        _error(handler, getattr(e, "status", 400), str(e) if hasattr(e, "status") else "the body is not JSON")
+        return None
+    if not isinstance(req, dict):
+        _error(handler, 400, "send a JSON object")
+        return None
+    return req
+
+
 def post(handler, path: str, read_body) -> None:
-    """POST /api/outbox (a deposit, from this PC or with a key) and POST /api/outbox/ack (a key)."""
+    """POST /api/outbox and POST /api/outbox/ack."""
     if getattr(handler, "engine_listener", False):
         return _error(handler, 404, "not found", "NOT_FOUND")
+    client = _key_client(handler)
     if path == "/api/outbox/ack":
-        if _key_client(handler) is None:
+        if client is None:
             return _error(handler, 401, "a key is needed (Authorization: Bearer)", "UNAUTHENTICATED")
-        try:
-            req = json.loads(read_body(1 << 16) or b"{}")
-        except Exception as e:                                          # noqa: BLE001 - a body that cannot be read or parsed
-            return _error(handler, getattr(e, "status", 400), str(e) if hasattr(e, "status") else "the body is not JSON")
-        if not isinstance(req, dict) or not isinstance(req.get("id"), str) or not req["id"].strip():
-            return _error(handler, 400, 'send {"id": "..."}')
-        if not ack(req["id"].strip()):
-            return _error(handler, 404, "no such message", "NOT_FOUND")
+        req = _request(handler, read_body)
+        if req is None:
+            return None
+        ids = req.get("ids") if "ids" in req else [req.get("id")]
+        if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i.strip() for i in ids):
+            return _error(handler, 400, 'send {"id": "..."} or {"ids": ["...", "..."]}')
+        missing = [i for i in ids if not ack(i.strip(), client)]
+        if missing:
+            return _error(handler, 404, "no such message for you: " + ", ".join(m[:40] for m in missing[:5]), "NOT_FOUND")
         return handler._json(200, {"acked": True})
     if path == "/api/outbox":
-        if not (_local(handler) or _key_client(handler) is not None):
-            return _error(handler, 403, "a message is deposited from the PC the server runs on, or with a key", "PERMISSION_DENIED")
+        if client is None and not _local(handler):
+            return _error(handler, 403, "a message is left from the PC the server runs on, or with a key", "PERMISSION_DENIED")
+        req = _request(handler, read_body)
+        if req is None:
+            return None
         try:
-            req = json.loads(read_body(1 << 16) or b"{}")
-        except Exception as e:                                          # noqa: BLE001
-            return _error(handler, getattr(e, "status", 400), str(e) if hasattr(e, "status") else "the body is not JSON")
-        if not isinstance(req, dict) or not isinstance(req.get("text"), str) or not req["text"].strip():
-            return _error(handler, 400, 'send {"from": ..., "text": ...}')
-        return handler._json(201, {"message": deposit(str(req.get("from") or ""), req["text"])})
+            return handler._json(201, {"message": _message(req, client or str(req.get("from") or ""), client is None)})
+        except ValueError as e:
+            return _error(handler, 400, str(e))
     _error(handler, 404, "not found", "NOT_FOUND")
 
 
+def _number(query: Dict[str, List[str]], name: str, default: int) -> int:
+    raw = (query.get(name) or [""])[0]
+    if not raw:
+        return default
+    if not raw.isdigit():
+        raise ValueError(f"{name} is a whole number")
+    return int(raw)
+
+
+def _query(handler) -> Dict[str, List[str]]:
+    return parse_qs(urlsplit(str(getattr(handler, "path", ""))).query)
+
+
 def get(handler) -> None:
-    """GET /api/outbox: the messages not yet confirmed."""
+    """GET /api/outbox: what waits for the client of the key. `next` is the `after` of the next read."""
     if getattr(handler, "engine_listener", False):
         return _error(handler, 404, "not found", "NOT_FOUND")
-    if _key_client(handler) is None:
+    client = _key_client(handler)
+    if client is None:
         return _error(handler, 401, "a key is needed (Authorization: Bearer)", "UNAUTHENTICATED")
-    return handler._json(200, {"messages": pending()})
+    try:
+        query = _query(handler)
+        after, limit = _number(query, "after", 0), _number(query, "limit", 0)
+    except ValueError as e:
+        return _error(handler, 400, str(e))
+    found = pending(client, after, limit or None)
+    return handler._json(200, {"messages": found, "next": found[-1]["seq"] if found else after})
 
 
 def count_get(handler) -> None:
-    """GET /api/outbox/count: solo il numero di messaggi non confermati, per un hook di polling senza credenziali."""
+    """GET /api/outbox/count: only the number, for a polling hook; it needs no key."""
     if getattr(handler, "engine_listener", False):
         return _error(handler, 404, "not found", "NOT_FOUND")
-    return handler._json(200, {"pending": count()})
+    return handler._json(200, {"pending": count(_key_client(handler))})
+
+
+# -- the person's page and the agent's tools: the caller is this PC, and already allowed (serve/handler.py) ------------------------
+
+def box(query: Dict[str, List[str]]) -> Dict[str, Any]:
+    wanted = (query.get("id") or [""])[0]
+    if wanted:
+        found = message_of(wanted)
+        if found is None:
+            raise KeyError(wanted)
+        return {"message": found}
+    if (query.get("view") or [""])[0] == "all":
+        rows = newest(min(_number(query, "limit", 100), LIMIT_MAX) or 100, _number(query, "before", 0))
+        return {"messages": rows, "names": names(), "pending": count(), "for_me": count(HARNESS)}
+    return {"messages": pending(HARNESS, 0, min(_number(query, "limit", 20), LIMIT_MAX) or 20), "names": names()}
+
+
+def box_post(req: Any) -> Dict[str, Any]:
+    if not isinstance(req, dict) or req.get("action") not in ("leave", "confirm", "delete"):
+        raise ValueError('send {"action": "leave", "confirm" or "delete", ...}')
+    if req["action"] == "leave":
+        return {"message": _message(req, HARNESS, True)}
+    if not isinstance(req.get("id"), str) or not (ack(req["id"], HARNESS) if req["action"] == "confirm" else delete(req["id"])):
+        raise KeyError(str(req.get("id") or ""))
+    return {req["action"]: req["id"]}
