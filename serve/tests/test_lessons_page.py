@@ -90,7 +90,7 @@ class LessonsPageTest(unittest.TestCase):
         for needle in ('codeBox(T("ls.sync.chain"), p.chain)', 'codeBox(T("ls.sync.master"), p.master)', 'codeBox(T("ls.sync.joined"), p.text)', 'b.setAttribute("aria-pressed"',
                        "if (copyReady) box.append(copyBlock())", "SYNC_BUSY.includes(sync.state)"):
             self.assertIn(needle, JS, needle)
-        self.assertIn("@media (pointer: coarse) { .ls-copy .ls-bar2 .btn { min-height: 44px;", CSS)      # small with a mouse, full height under a finger
+        self.assertIn("@media (pointer: coarse), (max-width: 800px) { .ls-copy .ls-bar2 .btn { min-height: 44px;", CSS)      # small with a mouse, full height under a finger
         self.assertIn(".ls-block.ls-wide { column-span: all;", CSS)                    # an open proposal is read across the page, not in one column
         self.assertNotIn('"ls-add" :', JS)                                            # the diff's lines do not borrow the class of the form that adds a lesson
         self.assertIn('"ls.prop.nothing": "Niente di TaDaMoo è stato cambiato.', I18N)
