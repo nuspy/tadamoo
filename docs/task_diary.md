@@ -2,6 +2,8 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- DA DECIDERE (31/12, rm183): altri convertitori sul lettore dei blocchi. I checkpoint BF16 non hanno un formato da conservare, Qwen4 lo conserva già; per GPTQ/AWQ/MLX a 4 bit mancano un checkpoint di prova per modello e, in ogni motore diverso da Muse, la lettura dei blocchi Q4_1 nelle matrici dense. Serve da te il primo modello con un checkpoint di questo tipo.
+
 - FATTO (31/12 mattina, rm183): su Muse le finestre di decode da 8 righe in su usano MMQ. Con `--spec 8` da 141 a 166 tok/s, con `--spec 16` da 94 a 205 (misura rifatta a CPU libera); con `--spec 4` (5 righe) resta il percorso di prima perché MMQ lì era più lento.
 - DA DECIDERE (31/12, rm183): Inkling 2 sui tipi originali del GGUF. Guadagno circa 0,5 GiB su 11,4 (la testa non può seguire) e il decode perderebbe la moltiplicazione fusa. Consiglio di non farlo.
 
