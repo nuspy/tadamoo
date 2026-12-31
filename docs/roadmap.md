@@ -2,11 +2,11 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 31/12/2026 01:14. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 31/12/2026 01:59. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 126 |
+| fatto | 128 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
@@ -2230,7 +2230,7 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 ### 190. Rossi dei test da chiudere (sdsa fp8, console, metadati, Android) e dove nascono Outbox e A2A (fatto)
 
-30 dicembre, tua richiesta: nessun rosso lasciato così. Trovato e verificato: (1) `mistral5_sdsa_parity`, caso fp8 con 8 teste: 3,07e-2 contro il limite 3e-2; c'era già prima del mio commit di oggi (stesso valore sul commit prima). Kernel e limite sono di upstream (commit cb11fb6ab). Il caso passa dal kernel FP8 a tensor core, che moltiplica i pesi per la scala di valore di ogni chiave prima di arrotondarli a e4m3 a due termini: il test di stress mette scale di V su tre ordini di grandezza. Causa dedotta dal codice, non provata con una modifica. (2) `serve/tests/test_console_logs.py` e gli altri test della console di upstream cercano `serve/web/console-kit.js` e `console-panes.js`, che il nostro `app.js` monolitico non ha: è la perdita che AGENTS.md vuole visibile. (3) `tools/test_model_metadata.py::test_context_and_pack_follow_the_docs`: KeyError 'qwen38-flash-next.md' nelle righe del README. (4) Android `personal_engine_test.dart` (2 casi a testo 2x): falliscono uguale senza la mia modifica della chat. Outbox e A2A: l'A2A (3 commit, 15-24 dicembre) è stato fatto direttamente nel repository di sviluppo; l'Outbox (25 e 28 dicembre) è stato scritto nella copia di auto-sviluppo direttamente su master, senza proposta, senza righe `Self-*` e con il registro delle capacità vuoto in entrambi i repository; il 30 dicembre alle 13:03 l'ho ricopiato nello sviluppo (hash diversi, stesso contenuto). Chiuso il 30-31 dicembre: vedi i punti risolti.
+30 dicembre, tua richiesta: nessun rosso lasciato così. Trovato e verificato: (1) `mistral5_sdsa_parity`, caso fp8 con 8 teste: 3,07e-2 contro il limite 3e-2; c'era già prima del mio commit di oggi (stesso valore sul commit prima). Kernel e limite sono di upstream (commit cb11fb6ab). Il caso passa dal kernel FP8 a tensor core, che moltiplica i pesi per la scala di valore di ogni chiave prima di arrotondarli a e4m3 a due termini: il test di stress mette scale di V su tre ordini di grandezza. Causa dedotta dal codice, non provata con una modifica. (2) `serve/tests/test_console_logs.py` e gli altri test della console di upstream cercano `serve/web/console-kit.js` e `console-panes.js`, che il nostro `app.js` monolitico non ha: è la perdita che AGENTS.md vuole visibile. (3) `tools/test_model_metadata.py::test_context_and_pack_follow_the_docs`: KeyError 'qwen38-flash-next.md' nelle righe del README. (4) Android `personal_engine_test.dart` (2 casi a testo 2x): falliscono uguale senza la mia modifica della chat. Outbox e A2A: l'A2A (3 commit, 15-24 dicembre) è stato fatto direttamente nel repository di sviluppo; l'Outbox (25 e 28 dicembre) è stato scritto nella copia di auto-sviluppo direttamente su master, senza proposta, senza righe `Self-*` e con il registro delle capacità vuoto in entrambi i repository; il 30 dicembre alle 13:03 l'ho ricopiato nello sviluppo (hash diversi, stesso contenuto). Chiuso il 30-31 dicembre: vedi i punti risolti. 31 dicembre sera: colonne dei Connettori chiuse. Il layout ricordava la colonna di ogni blocco per nome; ora il nome ignora il conteggio, un blocco nuovo eredita la colonna del blocco dello stesso tipo o dello stesso posto, ogni sotto-scheda dei Connettori ha la sua memoria e una scelta fatta in qualunque punto della scheda fissa le colonne. Prova nel browser vero: colonne, schede e pagine web, 91 test passati.
 
 **Fatto e problemi risolti**
 
@@ -2244,6 +2244,30 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 **Decisioni e punti aperti**
 
 - Tua risposta: correggere il codice dove è sbagliato, il test dove non aderisce alla nostra implementazione; per sdsa «la cosa più corretta e con i migliori risultati in runtime».
+
+### 192. Prove pubbliche di Niceley (89 compiti): da usare come test automatico dei nostri modelli (fatto)
+
+31 dicembre, tua segnalazione: niceley.ai/benchmarks (letta come dati, nulla eseguito). È una serie di 13 prove su RTX 5090 e 4080 con Basalt 0.10, Strata, llama.cpp: la suite ha 86 compiti brevi più 3 ricerche in log lunghi, a temperatura 0, con scorer offline in Python e risposte salvate; i pacchetti si scaricano (tutto 15,7 MB; Parti 10-13 hanno scorer e risposte). Spunti per noi: (1) la suite come regressione automatica su Muse, Qwen4, Nemotron, Hy-MT3 dopo i cambi al motore (richiede il tuo sì allo scarico); (2) Muse Glimmer 1.5 sceglie lo strumento giusto 24 volte su 24 ma aggiunge testo e rompe il formato (0/24 con il controllo stretto su tre motori): va verificato che il nostro dialetto Muse tolleri il testo attorno alla chiamata; (3) un utente chiede Glimmer con e senza DFlash 2 e un altro i parametri consigliati dall'autore (campionatore, template, parser): i nostri dati sul drafter (accettazione per `--spec`) sono la risposta; (4) con tutti gli esperti su GPU Qwen4 passa da 773 s a 123 s sugli stessi 89 compiti: vale per i pacchi che non stanno in VRAM (Hy-MT3 Q8 30 GB, Nemotron Super 62 GB, Flash-Next 94 GB), per cui il Loader può dire quanto si perde e che dimensione entrerebbe. CORREZIONE del 31 dicembre: i nostri Qwen4 NON sono più grandi dei suoi. Il file è 32,02 GiB ma 10,73 GiB sono la tabella degli embedding per strato (PLE, IQ4_NL), che non va mai in VRAM (`engine.ple-io direct`); gli esperti sono 16,88 GiB e il piano del Loader per 232.000 di contesto (KV int8, `--spec` 7) dà 27 GiB di VRAM con tutti gli esperti residenti e nessun problema. La «tabella di ricerca in RAM» della sua pagina è con ogni probabilità lo stesso PLE: il nostro motore la tiene già fuori dalla GPU, quindi lì non c'è nulla da cambiare; (5) la cache di conversazione di Basalt dà -18,8% sul tempo ma rallenta del 36% i prompt brevi nuovi (127,5 contro 173 ms): da misurare anche sul nostro parcheggio degli slot; (6) con 20 client Basalt dà 2.689 tok/s in totale su Qwen4 NVFP4: riferimento per i nostri multi-slot; (7) un motore concorrente applica a un modello Nemotron un mix di 2,92 bit per peso degli esperti e fa 89/89 in 3 minuti: conferma l'interesse dei nostri pacchi a quantizzazione mista (rm183); senza forzare il formato di quattro chiamate a strumento e tre schemi (il nostro motore ha la grammatica); (8) la prova dell'inventario (378 record, due azzeramenti di chat, 12 passi) serve a provare le nostre sintesi e la compattazione.
+
+**Decisioni e punti aperti**
+
+- 31/12, tua decisione: NON si scaricano le suite di Niceley. Resta la lettura della pagina e gli spunti qui sopra; l'avviso del Loader (rm193) è fatto.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Pagina di terzi: i numeri sono suoi, non misurati da noi.
+
+### 193. Avviso del Loader sui pacchi i cui esperti non entrano tutti in VRAM (fatto)
+
+31 dicembre, tua richiesta («molto importante»). Il Loader ora mostra, con il piano, un avviso rosso quando gli esperti non stanno tutti nella scheda: la quota che ci sta, quanta VRAM in più servirebbe per tutti e la dimensione massima degli esperti di un pacco che entrerebbe. La velocità appare solo se il modello ha una calibrazione sua: prima la stima partiva dai numeri di un altro modello (su Hy-MT3 dava 242 tok/s contro circa 3 misurati a mano), quindi senza calibrazione non si scrive nessun numero. Sui pacchi veri con 29 GiB liberi: Qwen4 nessun avviso (27 GiB, tutti gli esperti); Hy-MT3 Q8 77% (servono 6,4 GiB in più); Nemotron Super 37% (36,2 GiB in più); Qwen3.8 Flash-Next 25% (45,9 GiB in più).
+
+**Fatto e problemi risolti**
+
+- `loader.experts_warning`, usata da `/api/loader`; testi in inglese e italiano; tre test nuovi e il file golden aggiornato.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non visto sulla pagina nel browser: il testo passa dalla stessa riga degli altri avvisi della memoria (`rsv-warn`).
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
@@ -2898,7 +2922,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (non iniziato)
 
-30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`.
+30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`. 31 dicembre: Hyv3 (Hy-MT3) ha ora più slot, ciascuno con la sua sessione sopra gli esperti condivisi; provato sul motore vero a 1 e 2 slot con `tests/live/side_slot_gpu.py` (4 passi su 4) e con il nuovo `tests/live/multislot_gpu.py` (due conversazioni insieme non si mescolano). Hy-MT3 a temperatura 0 non dà sempre lo stesso testo nemmeno con un solo slot: è del modello. Restano Nemotron-H, ERNIE e GLM-5.
 
 **Fatto e problemi risolti**
 
@@ -2927,7 +2951,11 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (non iniziato)
 
-30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181. 31 dicembre, VERIFICA: il RAG non usa LM Studio. Gli embedding (Qwen3-Embedding-4B) e il reranker (Qwen3-Reranker-4B), in bf16, girano in un processo Python con torch (`tadamoo/rag/embed_worker.py`, ambiente `docling-gpu`) che prende la GPU in prestito dal broker; senza GPU gira su CPU e lentamente. Il motore Basalt non ha un percorso per gli embedding: nessuna rotta `/v1/embeddings`, nessuna pooling dell'ultimo token, nessuna architettura Qwen3 denso semplice. Portare embedding e reranker dentro Basalt vuol dire: una nuova architettura di motore (Qwen3 denso, 36 strati, attenzione GQA) con pooling dell'ultimo token e il punteggio sì/no del reranker, una rotta `/v1/embeddings` e il collegamento nel RAG al posto del processo Python; più i test di parità contro il modello di riferimento. La domanda a te è se lo vuoi.
+30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181. 31 dicembre, VERIFICA: il RAG non usa LM Studio. Gli embedding (Qwen3-Embedding-4B) e il reranker (Qwen3-Reranker-4B), in bf16, girano in un processo Python con torch (`tadamoo/rag/embed_worker.py`, ambiente `docling-gpu`) che prende la GPU in prestito dal broker; senza GPU gira su CPU e lentamente. Il motore Basalt non ha un percorso per gli embedding: nessuna rotta `/v1/embeddings`, nessuna pooling dell'ultimo token, nessuna architettura Qwen3 denso semplice. Portare embedding e reranker dentro Basalt vuol dire: una nuova architettura di motore (Qwen3 denso, 36 strati, attenzione GQA) con pooling dell'ultimo token e il punteggio sì/no del reranker, una rotta `/v1/embeddings` e il collegamento nel RAG al posto del processo Python; più i test di parità contro il modello di riferimento. La domanda a te è se lo vuoi. 31 dicembre, TUA DECISIONE: il RAG potrà usare sia il processo Python separato (com'è oggi, resta) sia il motore Basalt, a scelta della persona. Ambito: (1) nel motore, un'architettura Qwen3 densa semplice (il motore non ne ha una: le più vicine sono Muse e Gemma 4) con il pooling dell'ultimo token per gli embedding e il punteggio sì/no per il reranker; (2) una rotta `/v1/embeddings` e una per il reranker; (3) nel RAG una scelta «motore dell'embedding: processo Python o Basalt» in Impostazioni, con la stessa indicizzazione (`VERSION` di `embed_client.py`) per non rifare i vettori; (4) test di parità del motore contro il processo Python sui modelli Qwen3-Embedding-4B e Qwen3-Reranker-4B (stessi vettori entro la tolleranza del tipo di numero) e microbench; (5) conversione dei quattro modelli in .basalt (4B e 0,6B, embedding e reranker). Nessun passo viene rimandato: va fatto tutto.
+
+**Decisioni e punti aperti**
+
+- Il processo Python resta una scelta possibile accanto al motore Basalt (31/12).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

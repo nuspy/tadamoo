@@ -2,6 +2,15 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- DECISO (31/12): non si scaricano le suite di Niceley. L'avviso del Loader sui pacchi che non stanno in VRAM è fatto (rm193): quota degli esperti in VRAM, VRAM che manca, velocità solo se il modello è calibrato.
+- FATTO (31/12): colonne dei Connettori (rm190 chiuso, 91 test web passati); Hyv3 a più slot, provato sul motore vero con Hy-MT3 (resta Nemotron-H, ERNIE, GLM-5).
+
+- CORRETTO (31/12, rm192): i Qwen4 pesano 32 GiB su disco ma 10,7 GiB sono la tabella PLE, che resta fuori dalla VRAM; sulla GPU vanno 27 GiB con tutti gli esperti. Quanto avevo detto prima («più grandi dei suoi, non entrano») era sbagliato.
+
+- LETTO (31/12, tua richiesta, rm192): le prove pubbliche di Niceley. Spunti: la sua suite di 89 compiti come test automatico dei nostri modelli (serve il tuo sì per scaricarla), il testo extra di Muse attorno alle chiamate agli strumenti, le tabelle n-gram in RAM, il costo della cache di conversazione sui prompt brevi, i numeri a 20 client come riferimento per i multi-slot.
+
+- DECISO (31/12, rm188): il RAG tiene il processo Python e aggiunge il motore Basalt: la persona sceglie quale usare. Da fare: architettura Qwen3 densa nel motore, rotte embeddings e reranker, scelta nelle impostazioni, test di parità sui quattro modelli.
+
 - FATTO (31/12, rm181): inventario dell'ambito. Non in formato .basalt: i sette modelli decisionali (9,3 GB), gli embedding e i reranker del RAG (17,3 GB), voce e riconoscimento vocale. Nessun modello di testo grande resta fuori. Da cancellare alla fine: i sorgenti di Muse, il pacco Ora via MXFP8 su D: (28,5 GB) e i file di lavoro.
 - VERIFICATO (31/12, rm188): il RAG non usa LM Studio ma un processo Python con torch (Qwen3-Embedding-4B e Qwen3-Reranker-4B). Il motore non ha un percorso per gli embedding. Per portarli dentro Basalt serve una nuova architettura e una rotta: aspetto la tua risposta se farlo.
 - FATTO (31/12, rm187): la misura del Loader prova le finestre del drafter del modello (MTP 5/7/8, DFlash 2 4/8/16); il piano conta la memoria del drafter DFlash 2 (misurata su Muse: pesi più 176 MiB fissi e 11 MiB per posizione, uguale a 131072 e 262144 di contesto); `--spec` accetta fino a 16.
