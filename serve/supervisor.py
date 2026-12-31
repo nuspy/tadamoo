@@ -21,7 +21,6 @@ from serve.engine.vision import EngineVision, Vision, child_env, engine_args, fl
 RELOAD_WAIT_S = 300.0          # how long a reload waits for the running request to finish
 BUSY = ("waiting", "stopping", "starting", "calibrating", "measuring", "voice")   # a job runs: no other may start
 MEASURE_ANSWER = 384           # tokens of each answer the wizard's measurement times
-SPEC_TRIES = (5, 7, 8)         # maximum verify windows the wizard's measurement tries (set at the start: one reload each)
 CALIBRATION_ANSWER = 512       # tokens of the reasoning-off answer
 CALIBRATION_THINKING = 1024    # tokens of the reasoning-on answer
 CALIBRATION_PROMPT = 8192      # tokens of the long prompt
@@ -409,8 +408,8 @@ class Supervisor:
     def measure(self, values: dict, wait: bool = False) -> bool:
         """Load `values` (the wizard's computed Loader values) for this server's model and measure them: the real
         memory after the load against the plan (a smaller context, then no resident experts, while it is above), the
-        calibration and the maximum verify windows SPEC_TRIES (one reload each; the fastest decode is kept, a tie keeps
-        the lower window). The result {"values", "measured" (every
+        calibration and the maximum verify windows of the model's drafter (loader.spec_windows: one reload each; the
+        fastest decode is kept, a tie keeps the lower window). The result {"values", "measured" (every
         candidate's speed), "log"} is the job's message; False when a job is running."""
         if not self._begin("measure"):
             return False
@@ -480,19 +479,20 @@ class Supervisor:
             measured = {"decode": record["decode_off"], "decode_reasoning": record["decode_on"],
                         "prefill": record["prefill"], "hit_rate": record.get("hit_rate"), "accept": record.get("accept")}
             v = loader.effective(current)
-            if self.facts.get("has_mtp") and int(v["engine.spec"] or 0) >= 2:
+            tries = loader.spec_windows(self.facts)       # by this model's drafter
+            if tries and int(v["engine.spec"] or 0) >= 2:
                 windows = {}
-                for spec in SPEC_TRIES:                  # set only at the engine's start: one reload each
+                for spec in tries:                       # set only at the engine's start: one reload each
                     self._set(step="spec")
                     self._write_values({**current, "engine.spec": spec})
                     self._reload_now(phase="measuring")
                     self._set(phase="measuring")
                     windows[spec] = round(self._decode(), 1)
                 best = max(windows, key=lambda s: (windows[s], -s))         # the fastest; a tie keeps the lower
-                say("maximum verify window: " + ", ".join(f"{s} -> {windows[s]:.1f} tok/s" for s in SPEC_TRIES)
+                say("maximum verify window: " + ", ".join(f"{s} -> {windows[s]:.1f} tok/s" for s in tries)
                     + f"; kept {best}")
                 current["engine.spec"] = best
-                if best != SPEC_TRIES[-1]:
+                if best != tries[-1]:
                     self._write_values(current)
                     self._reload_now(phase="measuring")
                     self._set(phase="measuring")

@@ -244,8 +244,10 @@ class Measure(Isolated):
         st = self.run_measure(values)
         self.assertEqual(st["phase"], "ready", st)
         out = json.loads(st["message"])
-        self.assertIn(out["values"]["engine.spec"], supervisor.SPEC_TRIES)
-        self.assertEqual(sorted(map(int, out["measured"]["spec"])), list(supervisor.SPEC_TRIES))   # all three shown
+        tries = loader.spec_windows(self.sup.facts)
+        self.assertEqual(tries, loader.MTP_WINDOWS)
+        self.assertIn(out["values"]["engine.spec"], tries)
+        self.assertEqual(sorted(map(int, out["measured"]["spec"])), list(tries))   # all three shown
         spec = out["measured"]["spec"]
         best = max(spec.values())
         self.assertEqual(out["values"]["engine.spec"], min(int(s) for s, d in spec.items() if d == best))
@@ -255,6 +257,23 @@ class Measure(Isolated):
         written = json.loads(self.cfg.read_text(encoding="utf-8"))["engine"]
         self.assertEqual(written["spec"], out["values"]["engine.spec"])         # the file has the kept values
         self.assertFalse([s for _, s in self.svc.engine.requests if "spec_min_p" in s])   # no per-request floor tries
+
+    def test_a_model_with_only_a_dflash_2_drafter_is_measured_with_its_own_windows(self):
+        self.sup.facts = {**self.sup.facts, "has_mtp": False, "has_dflash2": True}
+        values = {**loader.SAFE, "engine.max-context": 8192, "engine.spec": loader.DFLASH2_WINDOWS[-1]}
+        st = self.run_measure(values)
+        self.assertEqual(st["phase"], "ready", st)
+        out = json.loads(st["message"])
+        self.assertEqual(sorted(map(int, out["measured"]["spec"])), list(loader.DFLASH2_WINDOWS))
+        self.assertIn(out["values"]["engine.spec"], loader.DFLASH2_WINDOWS)
+
+    def test_the_windows_follow_the_drafter_and_the_wizard_starts_from_them(self):
+        self.assertEqual(loader.spec_windows({"has_mtp": True, "has_dflash2": True}), loader.MTP_WINDOWS)
+        self.assertEqual(loader.spec_windows({"has_mtp": False, "has_dflash2": True}), loader.DFLASH2_WINDOWS)
+        self.assertEqual(loader.spec_windows({"has_mtp": False, "has_dflash2": False}), ())
+        dflash = {**loader.DEMO_FACTS, "has_mtp": False, "has_dflash2": True}
+        self.assertEqual(loader.safe(dflash, system(), cpu=HYBRID)["engine.spec"], loader.DFLASH2_WINDOWS[-1])
+        self.assertEqual(loader.safe({**dflash, "has_dflash2": False}, system(), cpu=HYBRID)["engine.spec"], 0)
 
     def test_the_drafting_floor_is_no_longer_a_per_request_key(self):
         from serve.engine.process import ProcessEngine

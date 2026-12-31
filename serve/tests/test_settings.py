@@ -36,7 +36,7 @@ class Rules(unittest.TestCase):
         ok = [("server", "port", 1, 1), ("server", "port", 65535, 65535), ("server", "max-running", 8, 8),
               ("server", "vision", "Dynamic", "dynamic"), ("engine", "max-context", 4096, 4096),
               ("engine", "kv", "q4", "nvfp4"), ("engine", "kv", "q4_0", "nvfp4"), ("engine", "kv", "k8v4", "k8v4"), ("engine", "spec", 0, 0),
-              ("engine", "spec", 8, 8),
+              ("engine", "spec", 8, 8), ("engine", "spec", 16, 16),
               ("engine", "expert-cache", "auto", "auto"), ("engine", "expert-cache", 700, 700),
               ("engine", "expert-cache", "700", 700), ("engine", "prefill", "auto:16384", "auto:16384"),
               ("engine", "prefill", 4096, 4096), ("engine", "max-context", 7.0, 7)]
@@ -48,7 +48,7 @@ class Rules(unittest.TestCase):
                ("server", "max-running", 0), ("server", "max-running", 65), ("server", "vision", True),
                ("server", "vision", "maybe"), ("engine", "max-context", 0), ("engine", "max-context", 2**31),
                ("engine", "max-context", 1.5), ("engine", "kv", "fp4"), ("engine", "kv", 8), ("engine", "spec", -1),
-               ("engine", "spec", 9), ("engine", "spec-min-p", 0.5),
+               ("engine", "spec", 17), ("engine", "spec-min-p", 0.5),
                ("engine", "expert-cache", -1), ("engine", "expert-cache", "lots"), ("engine", "prefill", "auto:999"),
                ("engine", "prefill", -5), ("engine", "prefill", None), ("server", "alias", "x")]
         for section, key, value in bad:

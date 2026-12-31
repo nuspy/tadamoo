@@ -74,6 +74,14 @@ class Plan(unittest.TestCase):
         self.assertEqual(drafter(1), 0)
         self.assertGreater(drafter(7), F["mtp_bytes"])
 
+    def test_a_dflash_2_drafter_takes_its_weights_and_a_part_per_window_position(self):
+        dflash = {**F, "has_mtp": False, "has_dflash2": True, "dflash2_bytes": 1782 * loader.MiB}
+        drafter = lambda s: next(i["bytes"] for i in loader.plan({"engine.spec": s}, dflash, ROOMY)["vram"]["items"]  # noqa: E731
+                                 if i["key"] == "drafter")
+        self.assertEqual((drafter(0), drafter(1)), (0, 0))
+        self.assertEqual(drafter(8), dflash["dflash2_bytes"] + loader.DFLASH2_FIXED + 8 * loader.DFLASH2_ROW)
+        self.assertEqual(drafter(16) - drafter(8), 8 * loader.DFLASH2_ROW)
+
     def test_auto_cache_takes_the_rest_and_resident_copy_the_others(self):
         p = loader.plan(loader.SAFE, F, ROOMY)
         v = p["vram"]

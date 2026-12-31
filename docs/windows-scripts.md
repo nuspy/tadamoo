@@ -117,7 +117,7 @@ header scan `models-scan.json`, the job logs `models-jobs\`, and per model the u
   and how much VRAM to leave free (0.5 GB, +1.5 GB with the main monitor on the GPU, +0.4 GB with a secondary one;
   what other programs use now is shown, not added), computes the values with `loader.safe()`, optionally measures them
   on a real load (below 75% of the commit limit: real memory against the plan, calibration, the maximum verify
-  windows 5, 7 and 8 with one reload each) and saves
+  windows of the model's drafter, one reload each: 5, 7 and 8 for MTP, 4, 8 and 16 for DFlash 2) and saves
   "Machine Default". Every real load also records the RAM and commit it really took against its plan, per model
   (`calibration\<model>.json`), and later plans add what was above.
 * **The desktop app** `tools\windows\desktop` (`dotnet publish -c Release -o publish`, .NET 8, WebView2) builds

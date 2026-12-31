@@ -200,7 +200,7 @@
    32768
   ],
   "running_max": 64,
-  "spec_max": 8,
+  "spec_max": 16,
   "vision": [
    "off",
    "dynamic",
@@ -1029,8 +1029,8 @@
    "it": "attivo: gli esperti fuori dalla cache GPU sono copiati in RAM una volta, non letti dal disco."
   },
   "engine.spec": {
-   "en": "7: the drafter proposes up to 6 tokens per step; the usual best speed.",
-   "it": "7: il drafter propone fino a 6 token per passo; di solito la velocità migliore."
+   "en": "7: the drafter proposes up to 6 tokens per step; the measurement tries 5, 7, 8 and keeps the fastest.",
+   "it": "7: il drafter propone fino a 6 token per passo; la misura prova 5, 7, 8 e tiene il più veloce."
   },
   "engine.vram-reserve-mib": {
    "en": "1.5 GB stay free on the GPU: 0.5 GB for the driver, +1.0 GB until the configuration wizard confirms where the monitor is. Other programs use 1.0 GB of it now: the expert cache leaves that to them anyway.",

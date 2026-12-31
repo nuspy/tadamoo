@@ -69,6 +69,10 @@ LEND_BYTES_PER_TOKEN = 340 * 1024       # the lend region per token of the chunk
 ENGINE_LATE_HOST = 2 * GiB
 MEMORY_PLAN_VERSION = 2                 # memory records measured against an older plan are not added (plan())
 MTP_EXPERT_BLOB = 1382400
+MTP_WINDOWS = (5, 7, 8)                 # the maximum verify windows the measurement tries, by drafter (spec_windows)
+DFLASH2_WINDOWS = (4, 8, 16)
+DFLASH2_FIXED = 176 * MiB               # a DFlash 2 drafter's memory beside its weights: a fixed part, and a part per window position
+DFLASH2_ROW = 11 * MiB
 
 # what the engine does without the key (generate.cpp option defaults)
 ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.prefill": None, "engine.spec": 0,
@@ -153,7 +157,7 @@ def model_facts(path: str | None) -> dict:
     return {"name": meta.get("name") or Path(path).stem, "path": str(path), "experts_bytes": size("experts"),
             "n_layers": len(blobs), "n_expert": n_expert, "max_blob": max(blobs) if blobs else 0,
             "dense_bytes": size("dense") or (size("gguf") if "experts" not in mf.sections else 0), "head_bytes": tb("output.weight"),
-            "has_mtp": "mtp/dense" in mf.sections, "has_dflash2": "dflash2" in mf.sections, "mtp_bytes": size("mtp/dense") + size("mtp/experts"),
+            "has_mtp": "mtp/dense" in mf.sections, "has_dflash2": "dflash2" in mf.sections, "dflash2_bytes": size("dflash2"), "mtp_bytes": size("mtp/dense") + size("mtp/experts"),
             "n_vocab": int(shape[-1]) if shape else 0, "token_embd_bytes": tb("token_embd.weight"),
             "ple_bytes": tb("per_layer_token_embd.weight"), "mmproj_bytes": mmproj_bytes,
             "profile_slots": int(profile.get("slots") or 0), "has_profile": "profile" in mf.sections,
@@ -639,6 +643,8 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     if facts.get("has_mtp") and spec >= 2:
         cell = KV_CELL_BYTES["int8" if kvf == "k8v4" or kvf not in KV_CELL_BYTES else kvf] + 128
         drafter = facts["mtp_bytes"] + (ctx + side) * cell + spec * facts.get("n_vocab", 0) * 4
+    elif facts.get("has_dflash2") and spec >= 2:
+        drafter = facts.get("dflash2_bytes", 0) + DFLASH2_FIXED + spec * DFLASH2_ROW         # its weights and scratch: no cache that grows with the context
     projector = pick_projector(v["server.vision-projector"], facts)
     vision_vram = VISION_SIDECAR if str(mode).isdigit() else (ctx + 64) * 12 if mode == "dynamic" else 0
     buffers = VERIFY_WINDOWS + LATE_DEVICE
@@ -893,12 +899,14 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
         r_en = tuple(r_en)
     workers, w_en, w_it = hardware.pool_workers(cpu)
     mtp = bool(facts.get("has_mtp"))
+    windows = spec_windows(facts)
+    start_spec = 7 if mtp else windows[-1] if windows else 0           # where the measurement starts: it tries the others and keeps the fastest
     picked = pick_projector("auto", facts)
     vision = "dynamic" if picked and not picked["problem"] else "off"
     steps = [c for c in CONTEXT_STEPS if c >= min_context.minimum()]              # never a context under the least of a conversation
     kv_safe = safe_kv(facts)
     out = {"engine.max-context": steps[-1], "engine.kv": kv_safe, "engine.prefill": "auto",
-           "engine.spec": 7 if mtp else 0, "engine.expert-cache": "auto",
+           "engine.spec": start_spec, "engine.expert-cache": "auto",
            "engine.resident-experts": True, "engine.vram-elastic": True, "engine.vram-reserve-mib": reserve, "engine.ple-io": "direct",
            "engine.pool-workers": workers, "server.max-running": 1, "server.side-slot": 0,
            "server.vision": vision}
@@ -937,10 +945,10 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
                       f"{kv_safe}: la cache KV più piccola, più VRAM per gli esperti."),
         "engine.prefill": ("auto: the prompt is read in large chunks that borrow expert-cache slots.",
                            "auto: il prompt si legge a blocchi grandi che prendono in prestito posti della cache esperti."),
-        "engine.spec": (("7: the drafter proposes up to 6 tokens per step; the usual best speed." if mtp else
-                         "0: this model file has no MTP drafter."),
-                        ("7: il drafter propone fino a 6 token per passo; di solito la velocità migliore." if mtp else
-                         "0: questo file non ha il drafter MTP.")),
+        "engine.spec": ((f"{start_spec}: the drafter proposes up to {start_spec - 1} tokens per step; the measurement tries {', '.join(map(str, windows))} and keeps the fastest." if windows else
+                         "0: this model file has no drafter."),
+                        (f"{start_spec}: il drafter propone fino a {start_spec - 1} token per passo; la misura prova {', '.join(map(str, windows))} e tiene il più veloce." if windows else
+                         "0: questo file non ha il drafter.")),
         "engine.expert-cache": ("auto: every MiB of VRAM left after the reserve holds experts.",
                                 "auto: tutta la VRAM che resta oltre la riserva contiene esperti."),
         "engine.resident-experts": (
@@ -1022,6 +1030,14 @@ def fingerprint(values: dict) -> str:
     key = {k: v.get(k) for k in SPEED_KEYS}
     key.update({k: v.get(k) for k in SPEED_KEYS_NON_DEFAULT if v.get(k) != ENGINE_DEFAULTS[k]})
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def spec_windows(facts: dict) -> tuple:
+    """The maximum verify windows the measurement tries for this model, from its drafter: an MTP drafter proposes a few tokens
+    a step, a DFlash 2 drafter a block of up to 16. Empty when the file holds neither."""
+    if facts.get("has_mtp"):
+        return MTP_WINDOWS
+    return DFLASH2_WINDOWS if facts.get("has_dflash2") else ()
 
 
 def _drafts(spec: int) -> int:
