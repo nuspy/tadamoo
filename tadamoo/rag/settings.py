@@ -14,10 +14,11 @@ from tadamoo.rag.errors import RagError
 
 FILE = "settings.json"
 DEFAULTS: Dict[str, Any] = {"docling_python": "", "docling_device": "auto", "flagged": "keep",
-                            "embed_enabled": True, "embed_python": "", "embed_models_dir": "", "images_dir": "", "originals_dir": "", "keep_originals": True, "images_store": "folder", "images_s3_endpoint": "", "images_s3_bucket": "tadamoo-images", "images_s3_access_key": "", "images_s3_vault": "", "images_s3_secure": False, "embed_model": "", "rerank": True, "rerank_model": "",
+                            "embed_enabled": True, "embed_engine": "python", "embed_python": "", "embed_models_dir": "", "images_dir": "", "originals_dir": "", "keep_originals": True, "images_store": "folder", "images_s3_endpoint": "", "images_s3_bucket": "tadamoo-images", "images_s3_access_key": "", "images_s3_vault": "", "images_s3_secure": False, "embed_model": "", "rerank": True, "rerank_model": "",
                             "lexical_weight": 0.05, "min_cosine": 0.3, "min_rerank": 0.2, "idle_s": 120,
                             "enrich_language": "Italian", "enrich_batch": 5, "figures": True, "chunk_target": 350, "chunk_hard": 600}
 FLAGGED = ("keep", "drop")
+ENGINES = ("python", "basalt")          # what runs the embedding and reranking models: a Python with torch, or the Basalt engine
 DEVICES = ("auto", "cpu")
 FLAGS = ("embed_enabled", "rerank", "figures", "images_s3_secure", "keep_originals")
 IMAGE_STORES = ("folder", "s3")
@@ -59,6 +60,8 @@ class RagSettings:
                 out["docling_device"] = raw["docling_device"]
             if raw.get("flagged") in FLAGGED:
                 out["flagged"] = raw["flagged"]
+            if raw.get("embed_engine") in ENGINES:
+                out["embed_engine"] = raw["embed_engine"]
             for key in FLAGS:
                 if isinstance(raw.get(key), bool):
                     out[key] = raw[key]
@@ -96,6 +99,10 @@ class RagSettings:
                 if changes["docling_device"] not in DEVICES:
                     raise RagError("docling_device: auto (the GPU when the server can lend it) or cpu")
                 now["docling_device"] = changes["docling_device"]
+            if "embed_engine" in changes:
+                if changes["embed_engine"] not in ENGINES:
+                    raise RagError("embed_engine: python (a Python with torch) or basalt (the Basalt engine)")
+                now["embed_engine"] = changes["embed_engine"]
             if "flagged" in changes:
                 if changes["flagged"] not in FLAGGED:
                     raise RagError("flagged: keep or drop")

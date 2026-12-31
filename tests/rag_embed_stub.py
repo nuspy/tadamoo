@@ -45,7 +45,7 @@ class Fake:
 
     def embed(self, texts, kind, instruction, batch, max_len, dim, progress):
         self.embeds += 1
-        self.note(cmd="embed", kind=kind, n=len(texts), batch=batch, instruction=instruction[:20])
+        self.note(cmd="embed", kind=kind, n=len(texts), batch=batch, instruction=instruction[:20], texts=list(texts))
         time.sleep(float(os.environ.get("STUB_SLOW", "0")))
         if os.environ.get("STUB_DIE_AFTER") and self.embeds > int(os.environ["STUB_DIE_AFTER"]):
             os._exit(7)

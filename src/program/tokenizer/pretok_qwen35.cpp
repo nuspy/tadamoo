@@ -10,14 +10,19 @@
 
 namespace basalt::program::tokenizer {
 
-void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends) {
+namespace {
+
+// The split is the one expression with two spellings of its letter class: Qwen 3.5's counts a combining mark as a letter,
+// Qwen 3's (and 2's) does not, so a mark there is punctuation.
+template <bool MarksAreLetters>
+void split(const char* text, size_t size, std::vector<size_t>& ends) {
     ends.clear();
     if (size == 0) return;
     if (ends.capacity() < size / 4 + 16) ends.reserve(size / 4 + 16);
     const uint8_t* s = (const uint8_t*) text;
     const uint16_t* table = cpt_flag_table();
-    constexpr uint16_t kLetterOrMark = kLetter | kMark;
-    constexpr uint16_t kNotPunct = kWhitespace | kLetter | kMark | kNumber;
+    constexpr uint16_t kLetterOrMark = MarksAreLetters ? (kLetter | kMark) : kLetter;
+    constexpr uint16_t kNotPunct = kWhitespace | kLetterOrMark | kNumber;
 
     size_t prev_end = 0;
     auto add = [&](size_t end) {
@@ -129,5 +134,10 @@ void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends) {
         add(pos);
     }
 }
+
+}  // namespace
+
+void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends) { split<true>(text, size, ends); }
+void pretok_qwen3(const char* text, size_t size, std::vector<size_t>& ends) { split<false>(text, size, ends); }
 
 }  // namespace basalt::program::tokenizer

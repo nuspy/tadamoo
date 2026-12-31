@@ -11,6 +11,8 @@
 namespace basalt::program::tokenizer {
 /// The qwen35 pre-tokenizer: `ends` gets where each piece of the text ends.
 void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends);
+/// Qwen 3 / Qwen 2's split: the same expression with a combining mark as punctuation, not a letter.
+void pretok_qwen3(const char* text, size_t size, std::vector<size_t>& ends);
 }  // namespace basalt::program::tokenizer
 
 namespace basalt::program {

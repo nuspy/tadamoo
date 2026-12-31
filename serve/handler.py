@@ -4849,7 +4849,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 from tadamoo.rag.embed_client import EmbedService
                 from tadamoo.rag.settings import RagSettings
                 port, settings_file = self.server.server_address[1], RagSettings(userdata.path("rag"))
-                _RAG_EMBED = EmbedService(settings_file.read, models.dirs, lambda: f"http://127.0.0.1:{port}")
+                from tadamoo.rag.embed_client import basalt_exe
+                _RAG_EMBED = EmbedService(settings_file.read, models.dirs, lambda: f"http://127.0.0.1:{port}",
+                                          engine_exe=lambda: basalt_exe(loader_api.engine_bin_of(svc) or ""))
             return _RAG_EMBED
 
         def _rag_sync(self):

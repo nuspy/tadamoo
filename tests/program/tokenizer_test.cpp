@@ -19,7 +19,10 @@
 #ifdef BASALT_MODEL_DEEPSEEK41
 #include "models/deepseek41/adapter.hpp"
 #endif
-namespace basalt::program::tokenizer { void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends); }
+namespace basalt::program::tokenizer {
+void pretok_qwen35(const char* text, size_t size, std::vector<size_t>& ends);
+void pretok_qwen3(const char* text, size_t size, std::vector<size_t>& ends);
+}
 
 using basalt::program::Tokenizer;
 
@@ -219,6 +222,21 @@ void synthetic() {
            std::vector<std::string>{"caf\xC3\xA9", " \xE4\xB8\xAD\xE6\x96\x87", "\xE3\x80\x80", "\xE3\x80\x80x"}));
     CHECK((pieces("\xFF\xFE" "abc") == std::vector<std::string>{"\xFF\xFE", "abc"}));
     CHECK((pieces("\xFF" "abc") == std::vector<std::string>{"\xFF" "abc"}));
+
+    // Qwen 3's split is the same expression with a combining mark as punctuation, not a letter: "e" and U+0301 stay together in Qwen 3.5's
+    // pieces and part in Qwen 3's; everything without a mark splits alike
+    auto pieces3 = [](std::string_view s) {
+        std::vector<size_t> ends;
+        basalt::program::tokenizer::pretok_qwen3(s.data(), s.size(), ends);
+        std::vector<std::string> out;
+        size_t start = 0;
+        for (size_t e : ends) { out.emplace_back(s.substr(start, e - start)); start = e; }
+        return out;
+    };
+    CHECK((pieces("cafe\xCC\x81 x") == std::vector<std::string>{"cafe\xCC\x81", " x"}));
+    CHECK((pieces3("cafe\xCC\x81 x") == std::vector<std::string>{"cafe", "\xCC\x81", " x"}));
+    for (const char* plain : {"it's YOU'RE 'll", "a   b  ", " !!\r\n12", "caf\xC3\xA9 \xE4\xB8\xAD\xE6\x96\x87x", "def f(x):\n    return x + 1"})
+        CHECK(pieces(plain) == pieces3(plain));
 
     // kAsciiFlags matches cpt_flag_table() for every ASCII code point
     {

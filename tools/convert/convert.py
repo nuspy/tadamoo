@@ -690,6 +690,13 @@ def main():
         sys.exit(0 if ok else 1)
     if a.verify and a.checkpoint and not a.gguf:   # a pack built from Mistral's or Meta's release: repeat its conversion
         glimmer = checkpoint_model_type(Path(a.checkpoint)) == "muse_glimmer"
+        if checkpoint_model_type(Path(a.checkpoint)) == "qwen3":
+            import checkpoint_qwen3dense
+            try:
+                ok = checkpoint_qwen3dense.verify(a.verify, a.checkpoint)
+            except S.ConvertError as e:
+                die(str(e))
+            sys.exit(0 if ok else 1)
         if a.out or a.sections_from or a.dspark or a.dflash2 or (a.drafter and not glimmer):
             ap.error("--verify with --checkpoint takes nothing else but --workers (and --drafter and --vision-from for a Muse "
                      "Glimmer pack)")
@@ -784,6 +791,12 @@ def main():
                 ap.error("--head goes with a qwen35 checkpoint")
             import checkpoint_gemma4 as G
             G.build(a, Job, fingerprint, die)
+            return
+        if checkpoint_model_type(Path(a.checkpoint)) == "qwen3":
+            if a.head or a.dflash2 or a.drafter:
+                ap.error("a Qwen3 --checkpoint (the RAG's embedding and reranker models) takes only --out, --name, --workers and --force")
+            import checkpoint_qwen3dense as Q3
+            Q3.build(a, Job, fingerprint, die)
             return
         if checkpoint_model_type(Path(a.checkpoint)) == "muse_glimmer":
             if a.head or a.dflash2:

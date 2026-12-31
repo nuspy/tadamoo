@@ -105,3 +105,19 @@ own vectors, so index the archive first; a real run borrows the GPU from the run
 
 Tests: `tests/test_rag_embed.py` (a stub worker that speaks the real protocol, a fake lease: GPU path, refused lease, sizes, idle exit, cancel, model change,
 fusion formula, thresholds, rerank, duplicates), `tests/test_rag_eval.py`.
+
+## The Basalt engine as the runner
+
+The setting `embed_engine` (Knowledge settings > Semantic search > What runs the models) is `python` (the default: a Python with torch, as above) or
+`basalt`: the engine's own worker, `bin/basalt-embed`, which speaks the same protocol as `tadamoo/rag/embed_worker.py` (`load`, `embed`, `rerank`,
+`unload`, `ping`, `quit`, progress events) over the Qwen3 models converted to `.basalt` packs ([model file](model-file/qwen3dense.md),
+[precision](precision/qwen3-embed.md)). Nothing else changes: the lease, the idle time, the batches and the pipeline are the same.
+
+- **Packs:** `*.basalt` files in the same folders as the model folders (`<models>/rag/embedding`). `convert.py --checkpoint <model folder>` writes one
+ ; the pack keeps the model's name (`Qwen3-Embedding-4B.basalt`), so `embed_model` and
+  `rerank_model` name it as they name a folder.
+- **GPU only:** the engine's models run on the card the lease gives. With none lent, or without `basalt-embed` beside the engine, the search says so
+  (`no_gpu`, `no_basalt`) and falls back to words, as for any unavailable embedder; it does not run on a Python behind the person's back.
+- **Texts:** the caller normalizes them to NFC (the models' tokenizers say so); the engine's tokenizer does not.
+- **What it costs and gives:** the vectors point where the Python worker's do (cosine at least 0.9997 on the test set) and a 4B batch is about thirty
+  times quicker than torch's first call; the numbers are on the precision page.

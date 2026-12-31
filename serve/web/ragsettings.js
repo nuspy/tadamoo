@@ -109,6 +109,9 @@
     box.append(el("summary", "rg-sum", T("rg.sem.title")));
     if (e.enabled === undefined) return null;
     const on = checkField("rgset-sem-on", T("rg.sem.on"), T("rg.sem.on.help"), cfg.embed_enabled);
+    const engine = el("select");
+    [["python", "rg.sem.engine.python"], ["basalt", "rg.sem.engine.basalt"]].forEach(([v, k]) => { const o = el("option", "", T(k)); o.value = v; engine.append(o); });
+    engine.value = cfg.embed_engine === "basalt" ? "basalt" : "python";
     const pick = el("select");
     const auto = el("option", "", T("rg.sem.model.auto")); auto.value = ""; pick.append(auto);
     models.forEach(m => { const o = el("option", "", T("rg.sem.model.opt", m.name, (m.bytes / (1 << 30)).toFixed(1))); o.value = m.name; pick.append(o); });
@@ -117,10 +120,10 @@
     const rerank = checkField("rgset-sem-rerank", T("rg.sem.rerank"), T("rg.sem.rerank.help"), cfg.rerank);
     const weight = numberInput(cfg.lexical_weight, 0, 0.3, 0.01), cos = numberInput(cfg.min_cosine, 0, 0.9, 0.05), rr = numberInput(cfg.min_rerank, 0, 0.95, 0.05);
     const idle = numberInput(cfg.idle_s, 10, 3600, 10), dir = textInput(cfg.embed_models_dir, 500);
-    const go = btn(T("rg.save"), "primary", () => saveSettings({ embed_enabled: on.box.checked, embed_model: pick.value, rerank: rerank.box.checked, lexical_weight: Number(weight.value),
+    const go = btn(T("rg.save"), "primary", () => saveSettings({ embed_enabled: on.box.checked, embed_engine: engine.value, embed_model: pick.value, rerank: rerank.box.checked, lexical_weight: Number(weight.value),
       min_cosine: Number(cos.value), min_rerank: Number(rr.value), idle_s: Number(idle.value), embed_models_dir: dir.value.trim() }));
     const test = btn(T("rg.sem.test"), "", testEmbedding); test.disabled = !e.available;
-    box.append(on.wrap, field("rgset-sem-model", T("rg.sem.model"), models.length ? T("rg.sem.model.help", roots) : T("rg.sem.model.none", roots), pick), rerank.wrap,
+    box.append(on.wrap, field("rgset-sem-engine", T("rg.sem.engine"), T("rg.sem.engine.help"), engine), field("rgset-sem-model", T("rg.sem.model"), models.length ? T("rg.sem.model.help", roots) : T("rg.sem.model.none", roots), pick), rerank.wrap,
       field("rgset-sem-weight", T("rg.sem.weight"), T("rg.sem.weight.help"), weight), field("rgset-sem-cos", T("rg.sem.mincos"), T("rg.sem.mincos.help"), cos),
       field("rgset-sem-rr", T("rg.sem.minrr"), T("rg.sem.minrr.help"), rr), field("rgset-sem-idle", T("rg.sem.idle"), T("rg.sem.idle.help"), idle),
       el("p", "rg-help", T("rg.sem.python.help", e.python || "-")), field("rgset-sem-dir", T("rg.sem.dir"), T("rg.sem.dir.help"), dir), go, test, envBlock(e.env || {}));

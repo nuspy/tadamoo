@@ -38,3 +38,4 @@ Each model has one page for what it computes in and what each rounding costs. Th
   (its BF16 bases and reproduction commands).
 - [Quality suite](quality-suite.md): the quality measure. A stored BF16 reference on chat conversations, scored by KLD, top-1
   and PPL ratio with conversation-bootstrap error bars, paired A/B and a smoke slice.
+- [Qwen3 embedding and reranking](qwen3-embed.md): the knowledge archives' models on the Basalt engine, the bf16 roundings, and the vectors and scores against the Python worker's.

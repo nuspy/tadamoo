@@ -629,3 +629,85 @@ def test_the_settings_are_checked_and_kept(tmp_path):
             s.settings.write(bad)
     assert s.settings.read()["lexical_weight"] == 0.1
     assert RagStore(tmp_path / "fresh").settings.read() == {**RagStore(tmp_path / "fresh").settings.read(), "lexical_weight": 0.05, "idle_s": 120, "embed_enabled": True, "rerank": True}
+
+
+# -- the Basalt engine as the other way to run the models ------------------------------------------------
+
+def packs_folder(tmp_path, names=("Qwen3-Embedding-4B", "Qwen3-Reranker-4B", "Qwen3-Embedding-0.6B", "Qwen3-Reranker-0.6B")):
+    root = tmp_path / "packs"
+    d = root / "rag" / "embedding"
+    d.mkdir(parents=True)
+    for n in names:
+        (d / (n + ".basalt")).write_bytes(b"x" * (1000 if "4B" in n else 100))
+    (d / "notes.txt").write_text("not a pack")
+    return root
+
+
+def test_packs_are_found_beside_the_model_folders_by_name(tmp_path):
+    root = packs_folder(tmp_path)
+    packs = ec.model_packs([str(root / "rag" / "embedding")])
+    assert sorted(m["name"] for m in packs) == ["Qwen3-Embedding-0.6B", "Qwen3-Embedding-4B", "Qwen3-Reranker-0.6B", "Qwen3-Reranker-4B"]
+    assert {m["name"]: m["kind"] for m in packs}["Qwen3-Reranker-4B"] == "rerank" and all(m["path"].endswith(".basalt") for m in packs)
+    assert ec.model_packs([str(tmp_path / "missing")]) == []
+
+
+def test_the_engines_program_is_the_one_beside_the_engine_binary(tmp_path):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "basalt.exe").write_bytes(b"")
+    assert ec.basalt_exe(str(tmp_path / "bin" / "basalt.exe")) == "" and ec.basalt_exe("") == ""
+    (tmp_path / "bin" / "basalt-embed.exe").write_bytes(b"")
+    assert ec.basalt_exe(str(tmp_path / "bin" / "basalt.exe")) == str(tmp_path / "bin" / "basalt-embed.exe")
+
+
+def test_the_basalt_engine_is_chosen_by_the_setting_and_reads_the_packs(tmp_path, stub_log):
+    root = packs_folder(tmp_path)
+    svc = service(tmp_path, {"embed_engine": "basalt", "embed_python": ""}, models=root, engine_exe=lambda: "stub-embed")
+    try:
+        spec = svc.spec()
+        assert spec["engine"] == "basalt" and spec["python"] == "" and spec["embed"]["path"].endswith("Qwen3-Embedding-4B.basalt")
+        assert spec["rerank"]["path"].endswith("Qwen3-Reranker-4B.basalt")
+        emb = svc.provider()
+        v = emb.embed(["The yacht has a tall mast", "risotto with butter"])
+        assert v.shape[0] == 2
+        assert [(r["role"], r["device"], r["model"]) for r in log_of(stub_log) if r["cmd"] == "load"] == [("embed", "cuda", "Qwen3-Embedding-4B.basalt")]
+        info = svc.info()
+        assert info["engine"] == "basalt" and info["available"] and {m["name"] for m in info["models"]} >= {"Qwen3-Embedding-4B"}
+    finally:
+        svc.close()
+
+
+def test_the_basalt_engine_gets_the_texts_normalized_to_nfc(tmp_path, stub_log):
+    root = packs_folder(tmp_path)
+    svc = service(tmp_path, {"embed_engine": "basalt", "embed_python": ""}, models=root, engine_exe=lambda: "stub-embed")
+    try:
+        svc.provider().embed(["Caffé sul lago"])
+        assert [r for r in log_of(stub_log) if r["cmd"] == "embed"][0]["texts"] == ["Caffé sul lago"]
+    finally:
+        svc.close()
+    assert ec._for({"engine": "python"}, ["Caffé"]) == ["Caffé"] and ec._for({"engine": "basalt"}, ["Caffé"]) == ["Caffé"]
+
+
+def test_without_the_program_or_the_gpu_the_basalt_engine_says_so_and_does_not_fall_back(tmp_path):
+    root = packs_folder(tmp_path)
+    svc = service(tmp_path, {"embed_engine": "basalt", "embed_python": ""}, models=root)
+    with pytest.raises(ec.Unavailable) as e:
+        svc.spec()
+    assert e.value.code == "no_basalt"
+    Lease.policy = staticmethod(lambda mib: "busy")
+    svc = service(tmp_path, {"embed_engine": "basalt", "embed_python": ""}, models=root, engine_exe=lambda: "stub-embed")
+    try:
+        with pytest.raises(ec.Unavailable) as e:
+            svc.embed(["a boat"], "passage")
+        assert e.value.code == "no_gpu"
+    finally:
+        svc.close()
+
+
+def test_the_engine_setting_is_one_of_the_two_and_python_is_the_default(tmp_path):
+    from tadamoo.rag.settings import RagSettings
+    s = RagSettings(tmp_path)
+    assert s.read()["embed_engine"] == "python"
+    assert s.write({"embed_engine": "basalt"})["embed_engine"] == "basalt"
+    with pytest.raises(RagError):
+        s.write({"embed_engine": "torch"})
+    assert s.read()["embed_engine"] == "basalt"

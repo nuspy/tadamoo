@@ -189,7 +189,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/tests_prefill_cpu.cmake)
 # by the maintainer's decision.
 if(BUILD_TESTING)
   set(BASALT_PLUS_FEATURE_TESTS slot_contexts_test platform_vram_backing_test vram_arbiter_test ppl_gate_write_test
-      pdl_switch_test relax_test)
+      pdl_switch_test relax_test embed_worker embed_ops_parity)
   if(BASALT_MODEL_QWEN4EXP)
     list(APPEND BASALT_PLUS_FEATURE_TESTS lora_merge_test lora_experts_test vision_source_test)
   endif()

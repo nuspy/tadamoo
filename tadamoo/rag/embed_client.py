@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
@@ -127,6 +128,30 @@ def model_folders(roots: Sequence[str]) -> List[Dict[str, Any]]:
                 seen.add(p.name)
                 out.append({"name": p.name, "path": str(p), "bytes": _weights(p), "kind": "rerank" if "rerank" in p.name.lower() else "embed"})
     return out
+
+
+def model_packs(roots: Sequence[str]) -> List[Dict[str, Any]]:
+    """The Basalt packs (`*.basalt`, tools/convert/checkpoint_qwen3dense.py) under `roots`, as model_folders lists the folders: the name is the file's without its suffix."""
+    out, seen = [], set()
+    for root in roots:
+        try:
+            entries = sorted(Path(root).iterdir())
+        except OSError:
+            continue
+        for p in entries:
+            if p.is_file() and p.suffix == ".basalt" and p.stem not in seen:
+                seen.add(p.stem)
+                out.append({"name": p.stem, "path": str(p), "bytes": p.stat().st_size, "kind": "rerank" if "rerank" in p.stem.lower() else "embed"})
+    return out
+
+
+def basalt_exe(engine_bin: str) -> str:
+    """bin/basalt-embed beside the engine binary ("" without one or when it is not there)."""
+    if not engine_bin:
+        return ""
+    engine = Path(engine_bin)
+    side = engine.parent / ("basalt-embed" + engine.suffix)
+    return str(side) if side.is_file() else ""
 
 
 def _size_tag(name: str) -> str:
@@ -256,8 +281,9 @@ class EmbedService:
     def __init__(self, settings: Callable[[], Dict[str, Any]], models_dirs: Callable[[], Sequence[str]] = lambda: (), lease_url: Callable[[], str] = lambda: "",
                  argv: Optional[Sequence[str]] = None, lease_factory: Callable[..., Any] = VramLease, clock: Callable[[], float] = time.monotonic,
                  pythons: Callable[[], List[str]] = system_pythons, probe_fn: Callable[[str], str] = probe, venv_roots: Sequence[str] = VENV_ROOTS,
-                 own_venv: Optional[Callable[[], Optional[Path]]] = _own_venv, tmp_dir: Optional[str] = None) -> None:
-        self.settings, self.models_dirs, self.lease_url, self.argv = settings, models_dirs, lease_url, argv
+                 own_venv: Optional[Callable[[], Optional[Path]]] = _own_venv, tmp_dir: Optional[str] = None,
+                 engine_exe: Callable[[], str] = lambda: "") -> None:
+        self.settings, self.models_dirs, self.lease_url, self.argv, self.engine_exe = settings, models_dirs, lease_url, argv, engine_exe
         self.lease_factory, self.clock, self.pythons, self.probe_fn, self.venv_roots, self.own_venv, self.tmp_dir = \
             lease_factory, clock, pythons, probe_fn, venv_roots, own_venv, tmp_dir
         self._state = threading.RLock()
@@ -332,13 +358,16 @@ class EmbedService:
     def _look(self, s: Dict[str, Any]) -> Dict[str, Any]:
         if not s.get("embed_enabled", True):
             raise Unavailable("off", "semantic search is turned off")
-        python = self._python(s)
-        models = model_folders(self.roots(s))
+        basalt = s.get("embed_engine", "python") == "basalt"
+        if basalt and not self.engine_exe():
+            raise Unavailable("no_basalt", "the Basalt engine's embedding worker (basalt-embed) is not beside the engine")
+        python = "" if basalt else self._python(s)
+        models = model_packs(self.roots(s)) if basalt else model_folders(self.roots(s))
         emb = choose(models, "embed", s.get("embed_model", ""))
         if emb is None:
             raise Unavailable("no_model", "no embedding model found" + (f" named {s['embed_model']}" if s.get("embed_model") else "") + " under " + ", ".join(self.roots(s)))
         rer = choose(models, "rerank", s.get("rerank_model", ""), like=emb["name"]) if s.get("rerank", True) else None
-        return {"python": python, "embed": emb, "rerank": rer, "settings": s, "models": models,
+        return {"python": python, "engine": "basalt" if basalt else "python", "exe": self.engine_exe() if basalt else "", "embed": emb, "rerank": rer, "settings": s, "models": models,
                 "tiers": tiers(emb["bytes"], rer["bytes"] if rer else 0)}
 
     def provider(self) -> Optional["ServiceEmbedder"]:
@@ -358,7 +387,8 @@ class EmbedService:
                                "models": [], "roots": []}
         s = self.settings()
         out["roots"] = self.roots(s)
-        out["models"] = [{"name": m["name"], "kind": m["kind"], "bytes": m["bytes"]} for m in model_folders(out["roots"])]
+        out["engine"] = s.get("embed_engine", "python")
+        out["models"] = [{"name": m["name"], "kind": m["kind"], "bytes": m["bytes"]} for m in (model_packs if out["engine"] == "basalt" else model_folders)(out["roots"])]
         try:
             spec = self.spec()
         except Unavailable as e:
@@ -411,7 +441,9 @@ class EmbedService:
         return None, ""
 
     def _spawn(self, spec: Dict[str, Any], lease: Any, mode: str) -> None:
-        argv = list(self.argv) if self.argv else [spec["python"], "-X", "utf8", str(WORKER)]
+        if spec["engine"] == "basalt" and lease is None:   # the engine's models run on the GPU only: said, not run slowly somewhere else
+            raise Unavailable("no_gpu", "the Basalt engine runs the embedding models on the GPU, and none was lent" + (f" ({self._refusal[1]})" if self._refusal[1] else ""))
+        argv = list(self.argv) if self.argv else [spec["exe"]] if spec["engine"] == "basalt" else [spec["python"], "-X", "utf8", str(WORKER)]
         worker = _Worker(argv)
         try:
             worker.wait_ready(LOAD_S)
@@ -489,7 +521,7 @@ class EmbedService:
         """Float32 vectors (the worker's float16) of `texts` as passages or as a question; the order is kept."""
         with self._use() as (worker, spec):
             self._need(worker, spec, "embed")
-            cmd: Dict[str, Any] = {"cmd": "embed", "texts": list(texts), "kind": kind, "instruction": INSTRUCTION, "batch": 8 if self._device == "cuda" else 1}
+            cmd: Dict[str, Any] = {"cmd": "embed", "texts": _for(spec, texts), "kind": kind, "instruction": INSTRUCTION, "batch": 8 if self._device == "cuda" else 1}
             path = ""
             if len(texts) > FILE_ABOVE:
                 handle, path = tempfile.mkstemp(suffix=".npy", dir=self.tmp_dir)
@@ -517,7 +549,7 @@ class EmbedService:
             if spec["rerank"] is None or self._mode in ("cpu", "embed"):
                 return None
             self._need(worker, spec, "rerank")
-            return [float(x) for x in worker.call({"cmd": "rerank", "query": query, "passages": list(passages), "batch": 4}, CALL_S)["scores"]]
+            return [float(x) for x in worker.call({"cmd": "rerank", "query": _for(spec, [query])[0], "passages": _for(spec, passages), "batch": 4}, CALL_S)["scores"]]
 
     def test(self) -> Dict[str, Any]:
         """Embeds one sentence as a question: how long it took and where."""
@@ -529,6 +561,11 @@ class EmbedService:
             return {"ok": False, "error": getattr(e, "message", "") or str(e)}
         return {"ok": True, "model": self.embedder.model, "device": self._device, "mode": self._mode, "dim": int(vec.shape[1]), "seconds": round(time.monotonic() - started, 2),
                 "reranker": "rerank" in self._loaded or self._mode == "both", "lease_reason": self._refusal[0], "lease_message": self._refusal[1]}
+
+
+def _for(spec: Dict[str, Any], texts: Sequence[str]) -> List[str]:
+    """The texts as the worker takes them: the Basalt engine's tokenizer does not normalize, and the models' say NFC (the Python worker's tokenizer does it itself)."""
+    return [unicodedata.normalize("NFC", t) for t in texts] if spec["engine"] == "basalt" else list(texts)
 
 
 class ServiceEmbedder:
