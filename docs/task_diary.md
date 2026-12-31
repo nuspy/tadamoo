@@ -5,14 +5,18 @@ Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 - FATTO (31/12, tua richiesta, rm195): Hy-MT3 con gli esperti in Q6_K, Q5_K o Q4_K, dal BF16 (`--experts-type`). Pacchi da 23,6, 20,1 e 16,8 GiB contro i 30 del Q8_0 che avevamo già. Contro il Q8_0 su wikitext: perdita quasi nulla in Q6_K e Q5_K, il Q4_K perde il 3% di PPL. Velocità di decode uguale per tutti (73-74 tok/s). Non ho cambiato nessun profilo: scegli tu quale tenere.
 - IN CORSO (31/12, tua richiesta, rm196): Hy4-flash NVFP4 scaricato (147,8 GiB). Ora lo carico sulla 5090, misuro velocità e precisione e ti propongo il profilo migliore.
 
+- FATTO (31/12, tua richiesta, rm197): in Impostazioni, Memorie c'è «Quando cancelli una conversazione»: chiedere ogni volta, tenere le note (di partenza), cancellare anche le note. Vale anche dal telefono e per le cartelle.
+- FATTO (31/12, tua richiesta, rm197): le 218 conversazioni vecchie fuori elenco sono state cancellate dalla ricerca (7.123 pezzi). Restano nella copia di sicurezza della Fase 1.
+- FATTO (31/12, tua richiesta, rm197): a livello auto TaDaMoo chiede il permesso prima di modificare il proprio codice e prima di installare la modifica. Prima chiedeva solo per le proposte: una modifica diretta ai file passava.
+- DECISO (31/12, rm197): gli scambi a voce con risposta diretta non si salvano.
+- DA DECIDERE (31/12, rm197): TaDaJuu non può affidare compiti senza chiave, perché dal 23 dicembre «chiave obbligatoria» è accesa in Impostazioni, Rete.
+
 - FATTO (31/12, rm194): Fase 1 finita e installata nella TaDaMoo in uso. Test: 14.439 superati nel giro completo, i 12 falliti corretti e ripassati. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 aspetta che tu accetti il rapporto.
 - FATTO (31/12, rm194): cancellare una conversazione la toglie anche dalla ricerca; i task A2A non si perdono al riavvio; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con un riavvio e, se non parte, torna la versione di prima; lezioni contate; ogni chiamata al modello ha un nome nei consumi.
 - FATTO (31/12, rm194): il controllo di fine lavoro ora legge i risultati. Su 38 casi di prova con il modello vero: nessun errore, due volte; prima sbagliava 10 volte.
 - CORRETTO (31/12, rm194): dal 30 novembre la sessione tecnica rifiutava ogni chiamata senza lunghezza dichiarata, quindi il controllo di fine lavoro e le note non partivano.
 - CORRETTO (31/12, rm194): lo script di avvio impiegava 49 secondi perché interrogava Windows una volta per ogni porta aperta; ora 4.
 - FATTO (31/12, rm178): l'Outbox è una casella vera, con destinatari, pagina, strumenti per il modello e guida per gli agenti che si collegano.
-- DA DECIDERE (31/12, rm194): 218 conversazioni vecchie non sono più in elenco ma si trovano ancora con la ricerca. Le ho lasciate.
-- DA DECIDERE (31/12, rm194): gli scambi a voce con risposta diretta non restano salvati, quindi non entrano nel diario né nella ricerca. Li vuoi?
 
 - DA DECIDERE (31/12, rm183): altri convertitori sul lettore dei blocchi. I checkpoint BF16 non hanno un formato da conservare, Qwen4 lo conserva già; per GPTQ/AWQ/MLX a 4 bit mancano un checkpoint di prova per modello e, in ogni motore diverso da Muse, la lettura dei blocchi Q4_1 nelle matrici dense. Serve da te il primo modello con un checkpoint di questo tipo.
 

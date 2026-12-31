@@ -7,7 +7,7 @@ Commit da `73356a409` in poi su `master` (`git log --oneline 73356a409^..HEAD`).
 
 | Lavoro | Cosa c'è ora | Dove | Provato |
 |---|---|---|---|
-| 1. Cancellare | La conversazione sparisce anche da ricerca, scheda, code e note imparate solo da lì | `serve/agent_sessions.py`, `tadamoo/forget.py` | Test e programma vero (pezzi ricercabili da 6 a 0) |
+| 1. Cancellare | La conversazione sparisce anche da ricerca, scheda e code; le note imparate solo da lì restano, o seguono la scelta in Impostazioni, Memorie | `serve/agent_sessions.py`, `tadamoo/forget.py` | Test e programma vero (pezzi ricercabili da 6 a 0) |
 | 2. A2A | I task restano dopo un riavvio e riprendono; invio, elenco e avvisi secondo il protocollo | `serve/a2a_server.py`, `serve/a2a_tasks.py`, `tadamoo/a2a.py` | Test e riavvio con modello vero |
 | 3. Outbox | Destinatari, letti e non letti, risposte, pagina, strumenti del modello, guida per l'agente che si collega | `serve/outbox_store.py`, `serve/outbox_api.py`, `tadamoo/integrations/outbox_tools.py` | Test, pagina nel browser |
 | 4. Memoria | Tre settimane; ogni giorno le note doppie si uniscono e quelle durature passano alla memoria lunga | `tadamoo/personal_memory.py`, `serve/memory_worker.py` | Modello vero e note vere |
@@ -51,7 +51,7 @@ Controllo di fine lavoro, sui 38 casi: prima 9 «finito» sbagliati su 17 e 1 «
   conservato dentro la nota nuova.
 - Copia di prima in `D:\TaDaMoo-tests\phase1\backup`.
 - Nuovi file nella cartella dati: `outbox.db` e il diario cifrato; `a2a-tasks.db` e `lesson-uses.json` nascono al primo uso.
-- Permessi: nessun limite nuovo e nessuna domanda in più a livello `auto`. Diario e memoria usano la sessione tecnica: quando è assegnata a
+- Permessi: a livello `auto` nessun limite nuovo; la sola domanda in più, decisa dopo il rapporto, è quella sul codice di TaDaMoo. Diario e memoria usano la sessione tecnica: quando è assegnata a
   un fornitore cloud il testo esce dal PC, come già avveniva.
 
 ## Tornare indietro
@@ -64,5 +64,9 @@ Controllo di fine lavoro, sui 38 casi: prima 9 «finito» sbagliati su 17 e 1 «
 
 - Il servizio vocale acceso è partito il 28 dicembre: userà il codice nuovo al prossimo avvio.
 - L'app del telefono ha una piccola novità (il pulsante che porta in fondo alla chat) e va reinstallata per averla.
-- 218 conversazioni vecchie, non più in elenco, si trovano ancora con la ricerca.
-- Gli scambi a voce con risposta diretta non vengono conservati, quindi non entrano nel diario.
+
+## Decisioni prese dopo il rapporto
+
+- Le 218 conversazioni vecchie fuori elenco sono state cancellate dalla ricerca.
+- Gli scambi a voce con risposta diretta non si salvano.
+- A livello `auto` TaDaMoo chiede prima di modificare il proprio codice e prima di installare la modifica (`tadamoo/own_code.py`).

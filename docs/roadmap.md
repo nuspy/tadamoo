@@ -6,7 +6,7 @@ _Aggiornato il 31/12/2026 12:19. Generato da `docs/roadmap.json`: non si modific
 
 | Stato | Nodi |
 |---|---|
-| fatto | 134 |
+| fatto | 135 |
 | in corso | 6 |
 | da committare | 2 |
 | decisione aperta | 8 |
@@ -2351,6 +2351,22 @@ Fatta e installata il 31 dicembre. Undici lavori: cancellare vuol dire cancellar
 
 - Il confronto è con il Q8_0 e su wikitext, non con il BF16 e non su testi da traduzione.
 - Le velocità del gate variano da 2 a 3 volte a macchina occupata; quelle date sono della generazione singola.
+
+### 197. Note delle conversazioni cancellate, e il sì prima di cambiare TaDaMoo (fatto)
+
+Impostazioni, Memorie, «Quando cancelli una conversazione»: chiedimelo ogni volta, tieni le note (di partenza), cancella anche le note. Le 218 conversazioni vecchie fuori elenco sono state cancellate dalla ricerca. A livello auto TaDaMoo chiede prima di modificare il proprio codice e prima di installare la modifica, anche quando il modello agisce direttamente sui file. Gli scambi a voce diretti non si salvano.
+
+**Fatto e problemi risolti**
+
+- Le note restano di norma quando cancelli una conversazione, e a livello auto nessuna modifica al codice di TaDaMoo parte senza il tuo sì.
+
+**Decisioni e punti aperti**
+
+- Tue, 31 dicembre: note tenute di partenza; ricerca ripulita dalle 218 conversazioni; niente salvataggio della voce; permesso prima di fare e di installare.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il controllo riconosce file e comandi che toccano la cartella di TaDaMoo: un programma scritto altrove e poi lanciato può sfuggirgli.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 

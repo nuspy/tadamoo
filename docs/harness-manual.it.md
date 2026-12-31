@@ -99,7 +99,7 @@ Quattro modalità, dalla più prudente alla più libera:
 | **Solo un piano** | Leggere. Non può cambiare né eseguire nulla; finisce presentando un piano, che approvi o no. |
 | **Sola lettura** | Leggere. Chiede prima di tutto il resto. |
 | **Chiedi prima** | Modificare i file nella sua cartella; chiede prima di eseguire un comando o di fare qualcosa che non si può disfare. L'inizio. |
-| **Automatico** | Esegue comandi senza chiedere. Usalo solo in una cartella che puoi perdere. |
+| **Automatico** | Esegue comandi senza chiedere. Usalo solo in una cartella che puoi perdere. Una cosa la chiede, una volta per conversazione: modificare il codice di TaDaMoo e installare la modifica. |
 
 **Cambiarla mentre lavori.** Premi **Maiusc+Tab** nel campo del messaggio: la modalità passa alla successiva (Chiedi prima, Solo un
 piano, Sola lettura, Automatico, e di nuovo) e l'etichetta la mostra, con il modo di un colore suo: grigio per *Sola lettura*, viola per *Chiedi prima*, verde per *Solo un
@@ -265,6 +265,8 @@ Oltre alle note su un progetto, l'assistente può tenere due memorie su **di te*
 - **Dove sta.** Solo su questo PC, cifrata con la stessa chiave del dispositivo della cassaforte del Portafoglio (Windows DPAPI la protegge per il tuo utente: un
   programma che gira come te può comunque chiederla a Windows). Un telefono non vede né modifica le memorie, anche se le sue conversazioni le usano. Quando una
   conversazione è diretta a un fornitore che non è il modello di questo PC, le note restano fuori dalla richiesta, salvo che tu lo permetta nel riquadro rosso, che chiede due volte.
+- **Quando cancelli una conversazione.** Che cosa succede alle note imparate solo da lì: *Chiedimelo ogni volta* (la domanda compare nell'elenco, prima che
+  venga cancellato qualcosa), *Tieni le note* (all'inizio) o *Cancella anche le note*. Il pulsante *Dimentica* di una conversazione le cancella sempre.
 - **Leggere, correggere, cancellare.** La stessa pagina elenca le note (con ricerca e filtro per sezione), le modifica, le conferma e le cancella una per una, o tutte
   quelle di una memoria con due pressioni, e mostra cosa è stato imparato di recente e quanti messaggi aspettano una GPU libera.
 
@@ -418,7 +420,7 @@ sul PC, poi i dischi, e *Rete*: altri dispositivi, via SMB); il microfono scrive
 La scheda Agentic coding è la pagina delle conversazioni che lavora in una **cartella tua**. A sinistra la colonna elenca le cartelle che hai
 aggiunto, ciascuna con le sue conversazioni. Premi **Aggiungi cartella**, scrivi il percorso completo (o *Sfoglia...* dentro l'app) e la
 cartella è aggiunta: l'agente lavora lì, fuori da essa gli strumenti per i file seguono la modalità (sezione 4), e la cartella riceve una cartella `.basalt` con il
-registro delle sue conversazioni. Una croce accanto a una cartella la toglie dall'elenco senza toccarne i file né le conversazioni; un **+**
+registro delle sue conversazioni. Una croce accanto a una cartella la toglie dall'elenco e cancella le sue conversazioni con i loro file, senza toccare il codice; un **+**
 avvia una nuova conversazione al suo interno.
 
 Poi parlaci come nella Chat: un passo alla volta, in quanti messaggi e giorni vuoi, senza limite di passi. **Maiusc + Tab** cambia in

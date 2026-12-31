@@ -67,7 +67,8 @@ Four ways to use it, all with the same abilities:
 **The column of conversations.** At the left of the Chat, newest first: click one to open it. The star beside it makes it a **favorite**:
 favorites are listed apart, above the others. The cross deletes it: press it once and it asks *Delete?*, press again (within a few seconds)
 to delete for good, with its messages, the files attached to it and made in it, and its own copy of the folder if it had one (branches made
-from it stay). The arrow at the top of the column (**‹**) closes it to a thin strip and **›** opens it again; the choice is remembered. The
+from it stay). It leaves the search and the diary too; the notes learned only from it stay, unless you choose otherwise in *Settings > Memories >
+When you delete a conversation*. The arrow at the top of the column (**‹**) closes it to a thin strip and **›** opens it again; the choice is remembered. The
 column is not shown in *Model only*, whose one conversation stays in the browser. The top row holds, at the left, **New conversation**,
 **Branches** and the mode label, and at the right the kind of conversation (*Mode*), *Thinking* and *Settings*.
 
@@ -95,7 +96,7 @@ Four modes, from the most careful to the freest:
 | **Plan only** | Read. It cannot change or run anything; it ends by presenting a plan, which you approve or not. |
 | **Read only** | Read. It asks before anything else. |
 | **Ask first** | Edit files in its folder; it asks before it runs a command or does anything it cannot undo. The start. |
-| **Automatic** | Runs commands without asking. Use it only in a folder you can lose. |
+| **Automatic** | Runs commands without asking. Use it only in a folder you can lose. One thing it does ask, once a conversation each: to change TaDaMoo's own code and to install such a change. |
 
 **Change it while you work.** Press **Shift+Tab** in the message box: the mode goes to the next one (Ask first, Plan only, Read only,
 Automatic, and round) and the label shows it, the mode in a colour of its own: grey for *Read only*, violet for *Ask first*, green for
@@ -253,6 +254,8 @@ Besides the notes about a project, the assistant can keep two memories about **y
 - **Where it is kept.** On this PC only, encrypted with the same device key as the Wallet's vault (Windows DPAPI wraps it for your user: code running as you can
   still ask Windows for it). A phone never sees or edits the memories, although its conversations use them. When a conversation is pointed at a provider that is not
   this PC's model, the notes stay out of the request unless you allow it in the red box, which asks twice.
+- **When you delete a conversation.** What happens to the notes learned only from it: *Ask me each time* (the question appears in the list, before anything is
+  deleted), *Keep the notes* (the start) or *Delete the notes too*. The *Forget* button of a conversation always deletes them.
 - **Read, correct, delete.** The same page lists the notes (search and filter by section), edits, confirms and deletes them one by one or all of a memory with two
   presses, and shows what was learned lately and how many messages wait for a free GPU.
 
