@@ -3987,11 +3987,11 @@
   {
    "id": "rm194",
    "num": 194,
-   "group": "todo",
-   "status": "run",
+   "group": "done",
+   "status": "done",
    "branch": "",
    "title": "Fase 1: chiudere la distanza fra ciò che ti aspetti e ciò che c'è",
-   "summary": "31 dicembre, piano approvato (`docs/programme/phase1-plan.md`), undici lavori. Fatti: cancellare vuol dire cancellare; A2A che non perde i task al riavvio; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con riavvio e ritorno indietro; lezioni contate; controllo di fine lavoro che legge i risultati (sui 38 casi di prova nessun errore, prima 10 su 38); ogni chiamata al modello ha un nome nei consumi; file di stato scritti interi. In corso: il giro completo dei test e l'installazione.",
+   "summary": "Fatta e installata il 31 dicembre. Undici lavori: cancellare vuol dire cancellare; A2A che non perde i task; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario; una modifica a sé stesso che entra in uso con un riavvio e torna indietro se non parte; lezioni contate; controllo di fine lavoro che legge i risultati (38 casi, nessun errore; prima 10); consumi con un nome; file di stato interi; test. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 si apre quando accetti il rapporto.",
    "solved": [
     "La sessione tecnica rifiutava dal 30 novembre ogni chiamata senza lunghezza dichiarata: controllo di fine lavoro e note non partivano.",
     "Lo script di avvio impiegava 49 secondi, ora 4."

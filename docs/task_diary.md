@@ -2,7 +2,7 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
-- IN CORSO (31/12, rm194): Fase 1 del programma in tre fasi, piano approvato da te. Restano il giro completo dei test e l'installazione nella TaDaMoo accesa.
+- FATTO (31/12, rm194): Fase 1 finita e installata nella TaDaMoo in uso. Test: 14.439 superati nel giro completo, i 12 falliti corretti e ripassati. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 aspetta che tu accetti il rapporto.
 - FATTO (31/12, rm194): cancellare una conversazione la toglie anche dalla ricerca; i task A2A non si perdono al riavvio; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con un riavvio e, se non parte, torna la versione di prima; lezioni contate; ogni chiamata al modello ha un nome nei consumi.
 - FATTO (31/12, rm194): il controllo di fine lavoro ora legge i risultati. Su 38 casi di prova con il modello vero: nessun errore, due volte; prima sbagliava 10 volte.
 - CORRETTO (31/12, rm194): dal 30 novembre la sessione tecnica rifiutava ogni chiamata senza lunghezza dichiarata, quindi il controllo di fine lavoro e le note non partivano.

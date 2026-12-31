@@ -6,8 +6,8 @@ _Aggiornato il 31/12/2026 07:19. Generato da `docs/roadmap.json`: non si modific
 
 | Stato | Nodi |
 |---|---|
-| fatto | 132 |
-| in corso | 6 |
+| fatto | 133 |
+| in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
@@ -2316,6 +2316,24 @@ Fatto il 31 dicembre nella Fase 1. L'Outbox è una casella vera: un archivio al 
 
 - Non visto sulla pagina nel browser: il testo passa dalla stessa riga degli altri avvisi della memoria (`rsv-warn`).
 
+### 194. Fase 1: chiudere la distanza fra ciò che ti aspetti e ciò che c'è (fatto)
+
+Fatta e installata il 31 dicembre. Undici lavori: cancellare vuol dire cancellare; A2A che non perde i task; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario; una modifica a sé stesso che entra in uso con un riavvio e torna indietro se non parte; lezioni contate; controllo di fine lavoro che legge i risultati (38 casi, nessun errore; prima 10); consumi con un nome; file di stato interi; test. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 si apre quando accetti il rapporto.
+
+**Fatto e problemi risolti**
+
+- La sessione tecnica rifiutava dal 30 novembre ogni chiamata senza lunghezza dichiarata: controllo di fine lavoro e note non partivano.
+- Lo script di avvio impiegava 49 secondi, ora 4.
+
+**Decisioni e punti aperti**
+
+- Le 218 conversazioni vecchie, non più in elenco ma ancora ricercabili: lasciate come sono finché non decidi.
+- Gli scambi a voce con risposta diretta non restano salvati: li vuoi nel diario e nella ricerca?
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Le telefonate vere non sono state provate: 22 su 30 di quelle di metà dicembre finirono senza conversazione.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2986,24 +3004,6 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
-
-### 194. Fase 1: chiudere la distanza fra ciò che ti aspetti e ciò che c'è (in corso)
-
-31 dicembre, piano approvato (`docs/programme/phase1-plan.md`), undici lavori. Fatti: cancellare vuol dire cancellare; A2A che non perde i task al riavvio; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con riavvio e ritorno indietro; lezioni contate; controllo di fine lavoro che legge i risultati (sui 38 casi di prova nessun errore, prima 10 su 38); ogni chiamata al modello ha un nome nei consumi; file di stato scritti interi. In corso: il giro completo dei test e l'installazione.
-
-**Fatto e problemi risolti**
-
-- La sessione tecnica rifiutava dal 30 novembre ogni chiamata senza lunghezza dichiarata: controllo di fine lavoro e note non partivano.
-- Lo script di avvio impiegava 49 secondi, ora 4.
-
-**Decisioni e punti aperti**
-
-- Le 218 conversazioni vecchie, non più in elenco ma ancora ricercabili: lasciate come sono finché non decidi.
-- Gli scambi a voce con risposta diretta non restano salvati: li vuoi nel diario e nella ricerca?
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Le telefonate vere non sono state provate: 22 su 30 di quelle di metà dicembre finirono senza conversazione.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
