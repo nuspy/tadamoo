@@ -232,8 +232,10 @@ function Get-ServerAccesi {
     $bin = (Join-Path $Radice 'bin').ToLowerInvariant()
     $qui = $Radice.ToLowerInvariant()
     $porte = @()
+    $processi = @{}                                      # letti una volta sola: una domanda a Windows per ogni porta costa quasi un minuto
+    foreach ($x in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) { $processi[[int]$x.ProcessId] = $x }
     foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue)) {
-        $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)" -ErrorAction SilentlyContinue
+        $p = $processi[[int]$c.OwningProcess]
         if (-not ($p -and $p.CommandLine -and $p.CommandLine -match 'serve\.server')) { continue }
         # un server di prova (motore finto, o configurazione in una cartella temporanea) non è "TaDaMoo già acceso":
         # lo si guarda solo se lo chiede TADAMOO_SCAN_MOCK=1 (i test)
@@ -243,7 +245,7 @@ function Get-ServerAccesi {
             if ($cl -match '--mock-engine' -or $cl.Contains($tmp) -or $cl -match '\\temp\\') { continue }
         }
         # the venv's python.exe starts the base interpreter as its child: look at the parent too
-        $padre = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)" -ErrorAction SilentlyContinue
+        $padre = $processi[[int]$p.ParentProcessId]
         $tracce = @($p.CommandLine, $p.ExecutablePath)
         if ($padre) { $tracce += @($padre.CommandLine, $padre.ExecutablePath) }
         if ($tracce | Where-Object { $_ -and ($_.ToLowerInvariant().Contains($bin) -or $_.ToLowerInvariant().Contains($qui)) }) {
