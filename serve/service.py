@@ -74,7 +74,9 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
         t_run = time.time()
         if (sampling or {}).get("cache_slot") == "side_only":
             side = self._side_slot()
-            if side is None or len(ids) + max_new + 16 > self._slot_context(side):
+            named = not getattr(ids, "clip", False) or getattr(ids, "asked_max_new", None) is not None
+            answer = max_new if named else 1          # a request that names no length writes in the room its prompt leaves
+            if side is None or len(ids) + answer + 16 > self._slot_context(side):
                 raise ValueError("this request does not fit the technical session (it has none, or the prompt and the answer are larger than its context)")
             sampling = {**sampling, "cache_slot": "side"}          # from here it is an ordinary request for the session
         budget = self.reasoning_budget(sampling) if thinking else None

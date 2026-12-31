@@ -114,3 +114,17 @@ class StrictSideTest(base.PlansApiBase):
         code, out = self.call("POST", "/v1/chat/completions", {**body, "cache_slot": "side"})
         self.assertEqual(code, 200)                                                  # the plain request is still served by an ordinary slot
         self.assertEqual(self.call("POST", "/v1/chat/completions", {**body, "cache_slot": "elsewhere"})[0], 400)
+
+    def test_a_request_that_names_no_length_writes_in_the_room_the_session_leaves(self):
+        """The harness's short calls name no length: the default one, the whole context, must not make the session refuse them."""
+        body = {"messages": [{"role": "user", "content": "hi"}], "cache_slot": "side_only", "side_use": "completion_check"}
+        kept = self.svc._side_slot, self.svc._slot_context
+        self.svc.engine.takes_text = True                           # the engine reads the text itself, as the real one does
+        self.svc._side_slot, self.svc._slot_context = lambda: 1, lambda slot: 2048
+        try:
+            self.assertEqual(self.call("POST", "/v1/chat/completions", body)[0], 200)
+            self.assertEqual(self.call("POST", "/v1/chat/completions", {**body, "max_tokens": 4000})[0], 400)                    # a length that was asked for is not cut
+            self.assertEqual(self.call("POST", "/v1/chat/completions", {**body, "messages": [{"role": "user", "content": "word " * 9000}]})[0], 400)
+        finally:
+            del self.svc.engine.takes_text
+            self.svc._side_slot, self.svc._slot_context = kept
