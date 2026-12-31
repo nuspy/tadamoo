@@ -33,5 +33,5 @@ def test_session_manager_jobs_use_the_function_asked_for():
 
 def test_the_sites_name_their_function():
     handler = (ROOT / "serve" / "handler.py").read_text(encoding="utf-8")
-    assert handler.count('client_for("memory"') == 3 and 'client_for("planner"' in handler and 'model_client("technical")' in handler
+    assert handler.count('client_for("memory"') == 4 and 'client_for("planner"' in handler and 'model_client("technical")' in handler
     assert 'client_for("planner"' in (ROOT / "serve" / "target_api.py").read_text(encoding="utf-8")

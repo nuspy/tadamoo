@@ -2,6 +2,7 @@
 # Prints one JSON line: [{name, ok, error}]. No console is needed: the keys come from a list and what is written is read back from a string.
 param([string]$Module, [string]$Server = '', [string]$Fake = '')
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false      # the test reads UTF-8, whatever the code page of the PC
 Import-Module (Join-Path $Module 'PSLLMKit.psd1') -Force
 $out = New-Object System.Collections.ArrayList
 function Check($name, [scriptblock]$body) {

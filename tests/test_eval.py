@@ -349,13 +349,13 @@ def test_the_command_line_runs_a_task_against_the_real_server(tmp_path, monkeypa
     tok = ByteTokenizer()
     svc = Service(MockEngine(tok, [tool_call("write_file", path="textutil.py", content="def reverse_words(s):\n    return ' '.join(reversed(s.split()))\n"),
                                     answer("Done.")], max_context=262144), tok, ChatTemplate.from_file(ROOT / "serve" / "chat_template.jinja"))
-    svc.telemetry = SimpleNamespace(snapshot=lambda: {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}})
+    svc.telemetry = SimpleNamespace(snapshot=lambda: {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}}, current=lambda: ({"gpus": []}, {"gpus": []}))
     httpd = serve(svc, port=0)
     try:
         out, err = io.StringIO(), io.StringIO()
         report_file, json_file = tmp_path / "r.md", tmp_path / "r.json"
         with redirect_stdout(out), redirect_stderr(err):
-            code = eval_main(["--set", "core", "--only", "write_function", "--k", "1", "--temperature", "0",
+            code = eval_main(["--set", "core", "--only", "write_function", "--k", "1", "--temperature", "0", "--max-total-tokens", "0",
                               "--endpoint", f"http://127.0.0.1:{httpd.server_address[1]}", "--gpu-power-limit-w", "400",
                               "--out", str(report_file), "--json", str(json_file)])
         assert code == 0, err.getvalue()

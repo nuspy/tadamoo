@@ -47,7 +47,7 @@ def server():
     tok = ByteTokenizer()
     svc = Service(MockEngine(tok, [tool_call("write_file", path="textutil.py", content="def reverse_words(s):\n    return ' '.join(reversed(s.split()))\n"),
                                     answer("Done.")] * 14, max_context=262144), tok, ChatTemplate.from_file(root / "serve" / "chat_template.jinja"))
-    svc.telemetry = SimpleNamespace(snapshot=lambda: {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}})
+    svc.telemetry = SimpleNamespace(snapshot=lambda: {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}}, current=lambda: ({"gpus": []}, {"gpus": []}))
     httpd = serve(svc, port=0)
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()
@@ -63,7 +63,7 @@ def run_cli(args):
 
 def test_the_command_line_and_the_report_warn_when_k_is_below_five_and_the_server_figures_are_read(server, tmp_path):
     report, data = tmp_path / "r.md", tmp_path / "r.json"
-    code, out, err = run_cli(["--set", "core", "--only", "write_function", "--k", "2", "--temperature", "0", "--endpoint", server, "--out", str(report), "--json", str(data)])
+    code, out, err = run_cli(["--set", "core", "--only", "write_function", "--k", "2", "--temperature", "0", "--max-total-tokens", "0", "--endpoint", server, "--out", str(report), "--json", str(data)])
     assert code == 0, err
     assert "warning: k = 2 is below 5" in err
     text = report.read_text(encoding="utf-8")
@@ -71,7 +71,7 @@ def test_the_command_line_and_the_report_warn_when_k_is_below_five_and_the_serve
     summary = json.loads(data.read_text(encoding="utf-8"))["summary"]
     assert summary["server"]["trials"] == 2 and summary["server"]["requests"] >= 2 and summary["server"]["ttft_median_s"] is not None
     assert "Seen by the server" in text and "| TTFT (s) |" in text
-    code, out, err = run_cli(["--set", "core", "--only", "write_function", "--k", "5", "--temperature", "0", "--endpoint", server, "--no-server-timings"])
+    code, out, err = run_cli(["--set", "core", "--only", "write_function", "--k", "5", "--temperature", "0", "--max-total-tokens", "0", "--endpoint", server, "--no-server-timings"])
     assert code == 0 and "warning" not in err and "Seen by the server**: not read" in out
 
 
@@ -135,7 +135,7 @@ def test_compare_strategies_names_the_knowledge_set_once_per_strategy(server):
     assert {f"{first}@none", f"{first}@rag", f"{first}@cag"} <= ids
     with pytest.raises(SystemExit):
         run_cli(["--compare-strategies", "--only", first, "--k", "1", "--endpoint", server])               # the flag expands the ids: a bare id matches none of them
-    code, out, err = run_cli(["--compare-strategies", "--only", f"{first}@none", "--k", "1", "--temperature", "0", "--endpoint", server])
+    code, out, err = run_cli(["--compare-strategies", "--only", f"{first}@none", "--k", "1", "--temperature", "0", "--max-total-tokens", "0", "--endpoint", server])
     assert f"{first}@none" in out and "warning: k = 1" in err
 
 

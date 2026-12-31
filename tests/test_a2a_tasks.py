@@ -227,7 +227,7 @@ def test_old_tasks_go_and_waiting_ones_stay(server, monkeypatch):  # noqa: F811
     done = server.call("POST", "/a2a/message:send", body("hello"), more=V1)[1]["task"]["id"]
     asked = server.call("POST", "/a2a/message:send", body("ASK me"), more=V1)[1]["task"]["id"]
     monkeypatch.setattr(a2a_tasks, "KEEP_DAYS", -1)
-    assert a2a_tasks.purge(a2a.ENDED) == 1
+    assert a2a_tasks.purge(a2a.ENDED) >= 1                 # other tests of the run may have left theirs
     assert a2a_tasks.load(done) is None and a2a_tasks.history(done) == [] and a2a_tasks.load(asked)
 
 
