@@ -4,8 +4,10 @@ The folder is set before any test module is imported, because the server reads i
 import atexit
 import os
 import shutil
+import sys
 import tempfile
 import time
+import weakref
 
 def _remove(path: str) -> None:
     for _ in range(20):                           # a browser a test closed may hold a file for a moment
@@ -222,3 +224,24 @@ def pytest_unconfigure(config):
         finally:
             stack_file.close()
             config._stack_file = None
+
+
+_SESSIONS = weakref.WeakSet()
+
+
+@pytest.fixture(autouse=True)
+def _no_conversation_works_on_after_its_test():
+    """A conversation (tadamoo/session.py) still at work when its test ends is stopped. Tests set the waits between retries to zero: one left
+    without a model would ask for it again at full speed, and slow down every test after it."""
+    module = sys.modules.get("tadamoo.session")
+    if module is not None and not hasattr(module.Session, "_seen_by_tests"):
+        start = module.Session.__init__
+
+        def init(self, *args, **kwargs):
+            _SESSIONS.add(self)
+            start(self, *args, **kwargs)
+        module.Session.__init__, module.Session._seen_by_tests = init, True
+    yield
+    for session in list(_SESSIONS):
+        if getattr(session, "_workers", 0) > 0:
+            session.close(timeout=5)
