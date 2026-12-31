@@ -8,10 +8,13 @@ import 'i18n.dart';
 import 'settings.dart';
 
 class ApiError implements Exception {
-  ApiError(this.status, this.message, {this.code = ''});
+  ApiError(this.status, this.message, {this.code = '', this.notes = 0});
   final int status;
   final String message;
   final String code;
+
+  /// With the code `ask_notes`: how many notes were learned only from what is being deleted.
+  final int notes;
   @override
   String toString() => message;
 }
@@ -46,16 +49,18 @@ class Api {
   Never _fail(http.Response r) {
     String message = Texts.t('err.http', [r.statusCode]);
     String code = '';
+    int notes = 0;
     try {
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       final e = j is Map ? j['error'] : null;
       if (e is Map) {
         message = '${e['message'] ?? message}';
         code = '${e['code'] ?? ''}';
+        if (e['notes'] is int) notes = e['notes'] as int;
       }
     } catch (_) {}
     if (r.statusCode == 401) message = Texts.t('err.unauthorized');
-    throw ApiError(r.statusCode, message, code: code);
+    throw ApiError(r.statusCode, message, code: code, notes: notes);
   }
 
   Future<http.Response> _send(Future<http.Response> Function() call) async {

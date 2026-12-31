@@ -133,6 +133,14 @@ def check_reply_tokens(value: Any) -> Optional[int]:
     return value if value >= 1 else None
 
 
+class NotesAsked(RunError):
+    """The person wants to be asked about the notes of a conversation they delete: nothing was deleted, and the call comes again with their answer."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(f"Notes learned only from here: {count}. Say whether to delete them too.", "ask_notes")
+        self.count = count
+
+
 class Live:
     """What exists only while a process runs."""
 
@@ -392,7 +400,7 @@ class SessionManager:
         done = []
         for sid in ids:
             try:
-                self.delete(sid)
+                self.delete(sid, unasked=True)
                 done.append(sid)
             except RunError:
                 pass
@@ -406,7 +414,7 @@ class SessionManager:
         gone = []
         for sid in old:
             try:
-                self.delete(sid)
+                self.delete(sid, unasked=True)
                 gone.append(sid)
             except RunError:
                 pass
@@ -3006,11 +3014,27 @@ class SessionManager:
             raise RunError("The memories are not available here.", "no_memory")
         return {"forgotten": self.forgetter.forget(sid)}
 
-    def delete(self, sid: str) -> Dict[str, Any]:
+    def _notes_go(self, sids: List[str], notes: Optional[bool], unasked: bool = False) -> bool:
+        """Whether the notes learned only from these conversations are deleted with them: `notes` is the person's answer, else their setting
+        decides. With the setting "ask", no answer yet and notes to decide about, NotesAsked; `unasked`: nobody deletes by hand, the notes stay."""
+        if self.forgetter is None:
+            return False
+        if notes is not None:
+            return bool(notes)
+        choice = self.forgetter.on_delete()
+        if choice == "ask" and not unasked and (n := self.forgetter.notes_of(sids)):
+            raise NotesAsked(n)
+        return choice == "delete"
+
+    def delete(self, sid: str, notes: Optional[bool] = None, unasked: bool = False) -> Dict[str, Any]:
         """Takes a conversation away for good: its process, its saved messages, the files attached to it and made in it, its own copy
-        of the folder with whatever was not applied, its pieces in the index of earlier conversations and what was learned only from it. The branches made from it stay, as conversations of their own."""
+        of the folder with whatever was not applied and its pieces in the index of earlier conversations. What was learned only from it goes or
+        stays as `_notes_go` says. The branches made from it stay, as conversations of their own."""
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(sid)):
             raise RunError("That conversation is not in the list any more.", "gone")
+        with self._lock:
+            self._record(sid)
+        notes_go = self._notes_go([sid], notes, unasked)            # before anything is taken away: it may have to ask
         with self._lock:
             rec = self._record(sid)
             live = self._live.get(sid)
@@ -3055,7 +3079,7 @@ class SessionManager:
         with self._lock:
             self._said.pop(sid, None)
         try:                                                    # after the record is gone, so nothing under way puts it back
-            return {"deleted": sid, "forgotten": self.forgetter.forget(sid)}
+            return {"deleted": sid, "forgotten": self.forgetter.forget(sid) if notes_go else {**self.forgetter.keep_out(sid), "notes": 0, "kept": 0}}
         except Exception as exc:                                # the index or the memories could not be written: said, not hidden
             print(f"[server] warning: the conversation {sid} was deleted but not taken out of the memories: {type(exc).__name__}", flush=True)
             return {"deleted": sid, "not_forgotten": type(exc).__name__}
@@ -3069,23 +3093,25 @@ class SessionManager:
         own = Path(workdir)
         return own if own.name == sid and own.parent.resolve() == self.default_workspace.resolve() else None
 
-    def delete_project_sessions(self, workspace: Any) -> List[str]:
+    def delete_project_sessions(self, workspace: Any, notes: Optional[bool] = None) -> List[str]:
         """Deletes every conversation held in this project's folder, the same way `delete` would one at a time - called when the
         folder itself is removed from the Agentic coding tab (serve/projects.py), before its `.tadamoo/sessions/` is cleared."""
         want = Path(str(workspace))
         with self._lock:
             ids = [r["id"] for r in self.records if r.get("workspace") and Path(str(r["workspace"])) == want]
+        notes_go = self._notes_go(ids, notes)                    # asked once for all of them
         for sid in ids:
-            self.delete(sid)
+            self.delete(sid, notes_go)
         return ids
 
-    def delete_chat_folder_sessions(self, folder_id: str) -> List[str]:
+    def delete_chat_folder_sessions(self, folder_id: str, notes: Optional[bool] = None) -> List[str]:
         """Deletes every conversation held in this Chat folder, the same way `delete` would one at a time - called when the
         folder itself is removed (serve/chat_folders.py), before its own subfolder (chat_folder_dir) is cleared."""
         with self._lock:
             ids = [r["id"] for r in self.records if r.get("folder_id") == folder_id]
+        notes_go = self._notes_go(ids, notes)                    # asked once for all of them
         for sid in ids:
-            self.delete(sid)
+            self.delete(sid, notes_go)
         return ids
 
     def chat_folder_dir(self, folder_id: str) -> Path:

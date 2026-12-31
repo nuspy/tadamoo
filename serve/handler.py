@@ -83,7 +83,7 @@ from serve.allow_rules import AllowRules
 from tadamoo.payments_broker import PaymentsBroker
 from tadamoo.waiver.dossier import sntp_offset
 from tadamoo.vault import Vault, VaultError
-from serve.agent_sessions import TOKEN_HEADER, SessionManager
+from serve.agent_sessions import NotesAsked, TOKEN_HEADER, SessionManager
 from serve.target_api import TargetManager
 from tadamoo.target import TargetError
 from serve.files_api import FilesApi, FilesError
@@ -6221,6 +6221,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(400, {"error": {"message": str(e)}})
             self._json(404, {"error": {"message": "not found"}})
 
+        @staticmethod
+        def _notes_answer(req) -> "bool | None":
+            """The person's answer about the notes of what they delete: true, false, or None when they were not asked."""
+            notes = req.get("notes") if isinstance(req, dict) else None
+            if notes is not None and not isinstance(notes, bool):
+                raise ValueError("notes: true or false")
+            return notes
+
         def _agent_post(self, path):
             if not self._local_or_device():
                 self._discard_body()
@@ -6253,7 +6261,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, {"project": self._projects().add(req.get("path"))})
                 if parts == ["projects", "remove"]:
                     project_path = req.get("path")
-                    deleted = self._agent_sessions().delete_project_sessions(project_path)
+                    deleted = self._agent_sessions().delete_project_sessions(project_path, self._notes_answer(req))
                     self._projects().clear_sessions_dir(project_path)
                     return self._json(200, {"removed": self._projects().remove(project_path), "deleted_sessions": deleted})
                 if parts == ["projects", "rename"]:
@@ -6269,7 +6277,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                             return self._json(200, {"folder": self._chat_folders().rename(req.get("id"), req.get("name"))})
                         folder_id = req.get("id")
                         mgr = self._agent_sessions()
-                        deleted = mgr.delete_chat_folder_sessions(folder_id)
+                        deleted = mgr.delete_chat_folder_sessions(folder_id, self._notes_answer(req))
                         shutil.rmtree(mgr.chat_folder_dir(folder_id), ignore_errors=True)
                         return self._json(200, {"removed": self._chat_folders().remove(folder_id), "deleted_sessions": deleted})
                     except FolderError as e:
@@ -6394,7 +6402,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                             return self._json(403, {"error": {"type": "forbidden", "message": "conversations are forgotten only from the PC the server runs on"}})
                         return self._json(200, mgr.forget(parts[1]))
                     if len(parts) == 3 and parts[2] == "delete":
-                        return self._json(200, mgr.delete(parts[1]))
+                        return self._json(200, mgr.delete(parts[1], self._notes_answer(req)))
                     if len(parts) == 3 and parts[2] == "command":
                         return self._json(200, mgr.slash(parts[1], req.get("name"), req.get("args", "")))
                     if len(parts) == 3 and parts[2] == "cli-command":
@@ -6427,6 +6435,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(403 if e.code == "level_above_channel" else 400, {"error": {"type": "forbidden" if e.code == "level_above_channel" else "agent", "message": str(e), "code": e.code}})
             except RunBusy as e:
                 return self._json(409, {"error": {"type": "agent", "message": str(e), "code": e.code}})
+            except NotesAsked as e:                                   # nothing was deleted: the client asks the person and sends `notes`
+                return self._json(409, {"error": {"type": "agent", "message": str(e), "code": e.code, "notes": e.count}})
             except TargetError as e:
                 return self._json(404 if e.code == "gone" else 409 if e.code in ("busy", "not_running", "closed", "running", "achieved") else 400,
                                   {"error": {"type": "target", "message": str(e), "code": e.code}})

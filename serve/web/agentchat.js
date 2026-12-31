@@ -250,6 +250,24 @@
     openContextMenu(x, y, [{ label: T("cv.rename"), onClick: () => startRename(kind, id) }]);
   }
 
+  /* the setting "ask" (Settings > Memories): the server deleted nothing and says how many notes were learned only there; the question stays in the list */
+  let notesAsk = null;                                                          // { key, n, go }: what is being deleted, how many notes, and the deletion with the answer
+  function askNotes(key, r, go) {
+    const e = (r.json && r.json.error) || {};
+    if (e.code !== "ask_notes") return false;
+    notesAsk = { key, n: e.notes, go };
+    paintList();
+    return true;
+  }
+  function notesBox(key) {
+    if (!notesAsk || notesAsk.key !== key) return null;
+    const { n, go } = notesAsk, box = mk("div", "cv-ask"), row = mk("div", "cv-ask-b"), end = f => () => { notesAsk = null; paintList(); if (f) f(); };
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", T("cv.notes.ask", n));
+    row.append(btn(T("cv.notes.keep"), "", end(() => go(false))), btn(T("cv.notes.del"), "", end(() => go(true))), btn(T("cv.notes.cancel"), "", end()));
+    box.append(mk("p", "", T("cv.notes.ask", n)), row);
+    return box;
+  }
+
   function convRow(s) {
     const name = s.title || s.id, li = mk("li", "cv");
     if (s.id === sid) li.setAttribute("aria-current", "true");
@@ -281,14 +299,18 @@
     del.type = "button";
     del.title = T("cv.del");
     del.setAttribute("aria-label", `${T("cv.del")}: ${name}`);
-    del.onclick = async () => {
-      const r = await api("POST", `/${s.id}/delete`);
+    const drop = async notes => {
+      const r = await api("POST", `/${s.id}/delete`, notes === undefined ? undefined : { notes });
+      if (askNotes(s.id, r, drop)) return;
       if (!r.ok) { status(errText(r)); await refreshList(); return; }
       if (s.id === sid) { forget(); setControls(); }
       await refreshList();
       status(T("cv.deleted"));
     };
+    del.onclick = () => drop();
     li.append(open, star, del);
+    const ask = notesBox(s.id);
+    if (ask) { li.classList.add("asks"); li.append(ask); }
     return li;
   }
   /* the Agentic coding tab's column: the folders added, each with the conversations held in it. Its name is the code workspace
@@ -322,14 +344,20 @@
     plus.onclick = () => { setProject(p.path); dismiss(); newChat(); $("#prompt").focus(); };
     gone.onclick = async () => {
       if (!confirm(T("ag.proj.remove.confirm", p.name))) return;
-      await window.agentProjects.remove(p.path); projects = window.agentProjects.list(); if (sameDir(p.path, curProject)) setProject("");
+      drop();
+    };
+    const drop = async notes => {
+      const r = await window.agentProjects.remove(p.path, notes);
+      if (askNotes(p.path, r, drop)) return;
+      if (!r.ok) { status(r.message); return; }
+      projects = window.agentProjects.list(); if (sameDir(p.path, curProject)) setProject("");
       paintList(); setControls();
     };
     head.append(nameEl, plus, gone);
     const mine = known.filter(x => x.state !== "closed" && inContext(x) && sameDir(x.workspace, p.path));
-    const ul = mk("ul", "cv-list");
+    const ul = mk("ul", "cv-list"), ask = notesBox(p.path);
     ul.replaceChildren(...[...mine.filter(x => x.favorite), ...mine.filter(x => !x.favorite)].map(convRow));
-    group.append(head, ul);
+    group.append(head, ...(ask ? [ask] : []), ul);
     if (!p.exists) group.append(mk("p", "cv-empty", T("ag.proj.missing")));
     else if (!mine.length) group.append(mk("p", "cv-empty", T("cv.empty")));
     return group;
@@ -366,7 +394,11 @@
     plus.onclick = () => { setFolder(f.id); dismiss(); newChat({ keepFolder: true }); $("#prompt").focus(); };
     gone.onclick = async () => {
       if (!confirm(T("cv.folder.remove.confirm", f.name))) return;
-      const r = await window.chatFolders.remove(f.id);
+      drop();
+    };
+    const drop = async notes => {
+      const r = await window.chatFolders.remove(f.id, notes);
+      if (askNotes(f.id, r, drop)) return;
       if (!r.ok) { status(r.message); return; }
       folders = window.chatFolders.list();
       if (f.id === curFolder) setFolder("");
@@ -375,9 +407,9 @@
     };
     head.append(nameEl, plus, gone);
     const mine = known.filter(x => x.state !== "closed" && !inAgent() && x.folder_id === f.id);
-    const ul = mk("ul", "cv-list");
+    const ul = mk("ul", "cv-list"), ask = notesBox(f.id);
     ul.replaceChildren(...[...mine.filter(x => x.favorite), ...mine.filter(x => !x.favorite)].map(convRow));
-    group.append(head, ul);
+    group.append(head, ...(ask ? [ask] : []), ul);
     if (!mine.length) group.append(mk("p", "cv-empty", T("cv.empty")));
     return group;
   }
@@ -675,7 +707,7 @@
         }
         break;
       }
-      case "ask": addBlock({ t: "ask", id: e.id, mode: e.mode, kind: e.kind || (e.facts || {}).kind, instructions: e.instructions, hook: e.hook, question: e.question, options: e.options || [], facts: e.facts || {}, tool: e.tool, args: e.arguments, explain: explainOf(e.explain),
+      case "ask": addBlock({ t: "ask", id: e.id, mode: e.mode, kind: e.kind || (e.facts || {}).kind, instructions: e.instructions, own_code: e.own_code, hook: e.hook, question: e.question, options: e.options || [], facts: e.facts || {}, tool: e.tool, args: e.arguments, explain: explainOf(e.explain),
         intro: e.intro || "", questions: e.questions || [], fresh: !replaying, answered: null }, e.turn); break;
       case "answered": { for (const it of items) { const b = (it.blocks || []).find(x => x.t === "ask" && x.id === e.ask); if (b) { b.answered = e.value; b.dirty = true; } } break; }
       case "retrying": addBlock({ t: "note", s: T("ch.retrying", e.attempt, Math.round(e.wait_s)) }, e.turn); break;
@@ -726,7 +758,7 @@
   /* a question the agent left for the person while it went on with other work: shown like any confirmation, answerable whenever */
   function addPending(e) {
     if (items.some(it => (it.blocks || []).some(x => x.t === "ask" && x.id === e.id))) return;
-    const b = addBlock({ t: "ask", id: e.id, mode: "confirm", pending: true, source: e.source || {}, kind: e.kind || (e.facts || {}).kind, question: e.question, options: e.options || [], facts: e.facts || {}, tool: e.tool, args: e.arguments, explain: explainOf(e.explain), answered: null }, e.turn);
+    const b = addBlock({ t: "ask", id: e.id, mode: "confirm", pending: true, own_code: e.own_code, source: e.source || {}, kind: e.kind || (e.facts || {}).kind, question: e.question, options: e.options || [], facts: e.facts || {}, tool: e.tool, args: e.arguments, explain: explainOf(e.explain), answered: null }, e.turn);
     if (current) current.done = true;
     return b;
   }
@@ -817,6 +849,7 @@
     if (b.kind === "plan_mark") return T(key, f.plan, f.step, f.to);
     if (b.kind === "plan_change") return T(key, f.plan, f.title);
     if (b.kind === "plan_archive") return T(key, f.plan);
+    if (b.kind === "permission" && b.own_code) return T(b.own_code === "install" ? "ch.q.own.install" : "ch.q.own.change", b.tool, JSON.stringify(b.args || {}).slice(0, 200));
     if (b.kind === "permission" && (b.instructions || b.hook || b.rule_of_two)) return b.question;                    // orders found in outside text, or a hook of the person's: the harness's own sentence
     if (b.kind === "permission") return T(key, b.tool, JSON.stringify(b.args || {}).slice(0, 200));
     if (b.kind === "code") return T(key, f.who);
@@ -871,7 +904,7 @@
     return ul;
   }
   window.TadamooCap = { candidates: capCandidates, label: capLabel, question: f => T("ch.q.capability_choice", (f || {}).need || "") };   // the Required actions tab draws them too
-  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o, b.facts) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "browser_person" ? T(o.value === "done" ? "ch.person.done" : "ch.person.cannot") : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
+  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o, b.facts) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "browser_person" ? T(o.value === "done" ? "ch.person.done" : "ch.person.cannot") : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" && !b.own_code ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
 
   /* the sentence of their own for a question left for the person: sent after "other:" */
   function parkedOther(b) {

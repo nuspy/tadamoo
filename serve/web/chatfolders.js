@@ -38,9 +38,9 @@
     changed();
     return { ok: true, folder: r.json.folder };
   }
-  async function remove(id) {
-    const r = await api("POST", "/remove", { id });
-    if (!r.ok) return { ok: false, message: errText(r) };
+  async function remove(id, notes) {                                         // `notes`: the person's answer about the notes learned there, once they were asked
+    const r = await api("POST", "/remove", { id, ...(notes === undefined ? {} : { notes }) });
+    if (!r.ok) return { ok: false, message: errText(r), json: r.json };
     await load();
     changed();
     return { ok: true, deleted_sessions: r.json.deleted_sessions || [] };

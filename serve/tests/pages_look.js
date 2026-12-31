@@ -34,6 +34,7 @@ const SIZES = [["360", 360, 640, true], ["390", 390, 844, true], ["1280", 1280, 
         try {
           await ev(`view("settings"); document.getElementById("sub-${sub}").click(); 1`);
           await sleep(400);
+          for (let i = 0; i < 40 && !(await ev(`!!document.getElementById("${section}")`)); i++) await sleep(250);      // a block the page draws once its data came
           await ev(`window.Layout && Layout.reveal(document.getElementById("${section}")); 1`);      // the card tab it is behind
           for (let i = 0, last = "", same = 0; i < 40 && same < 4; i++) {        // until what it shows stays the same for a second
             await sleep(250);

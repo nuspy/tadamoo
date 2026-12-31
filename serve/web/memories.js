@@ -86,6 +86,23 @@
     return wrap;
   }
 
+  /* ---- the notes of a conversation that is deleted: ask each time, keep them, delete them too ---- */
+  function onDeleteBlock() {
+    const box = el("div", "me-block"), set = el("div", "me-choice"), title = el("h3", "", T("me.ondel.title"));      // the title makes it a tab of the page
+    box.id = "me-ondel"; title.id = "me-ondel-h";
+    set.setAttribute("role", "radiogroup"); set.setAttribute("aria-labelledby", title.id);
+    ["ask", "keep", "delete"].forEach(value => {
+      const row = el("label", "me-check"), dot = el("input"), text = el("span", "");
+      dot.type = "radio"; dot.name = "me-ondel"; dot.value = value; dot.checked = S.settings.on_delete === value;
+      dot.onchange = () => { if (dot.checked) saveSettings({ on_delete: value }); };
+      text.append(el("b", "", T("me.ondel." + value)), el("span", "help", T("me.ondel." + value + ".help")));
+      row.append(dot, text);
+      set.append(row);
+    });
+    box.append(title, el("p", "help", T("me.ondel.help")), set);
+    return box;
+  }
+
   /* ---- sending the notes away: two steps ---- */
   function cloudBlock() {
     const box = el("div", "me-block me-risk"), on = S.settings.cloud_ok;
@@ -252,7 +269,7 @@
     const focus = document.activeElement && document.activeElement.id;
     const cols = el("div", "me-cols");
     cols.append(memoryBlock("long"), memoryBlock("short"));
-    host.replaceChildren(el("p", "me-intro", T("me.intro")), ...(note ? [el("p", "mb-bad", note)] : []), cols, cloudBlock(), notesBlock(), logBlock(), ...(S.cards ? [cardsBlock()] : []), exportBlock(), dangerBlock());
+    host.replaceChildren(el("p", "me-intro", T("me.intro")), ...(note ? [el("p", "mb-bad", note)] : []), cols, onDeleteBlock(), cloudBlock(), notesBlock(), logBlock(), ...(S.cards ? [cardsBlock()] : []), exportBlock(), dangerBlock());
     const again = focus && document.getElementById(focus);
     if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }

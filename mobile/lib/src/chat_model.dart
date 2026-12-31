@@ -79,6 +79,9 @@ class Block {
   String instructions = '';
   String hook = '';
 
+  /// Set when the call would change TaDaMoo's own code ("change") or put such a change in use ("install").
+  String ownCode = '';
+
   /// A background command (t == 'job'): status is running, finished or killed; the exit code once it ended; its output as it was written.
   int? code;
   int n = 0;
@@ -535,6 +538,7 @@ class ChatController extends ChangeNotifier {
         b.name = '${e['tool'] ?? ''}';
         b.instructions = _textOf(e['instructions']);
         b.hook = _textOf(e['hook']);
+        b.ownCode = _textOf(e['own_code']);
         if (e['arguments'] is Map) b.args = Map<String, dynamic>.from(e['arguments'] as Map);
         _addBlock(b, turn);
         break;

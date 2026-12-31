@@ -625,7 +625,7 @@ class CanvasMoveTest(unittest.TestCase):
         self.assertIn("S.selected === n.id && ARROWS[e.key]", self.js)             # the arrows act on the selected step
 
     def test_the_buttons_are_touch_sized_and_nothing_animates_for_those_who_asked_for_less_motion(self):
-        self.assertIn("width: 44px", re.search(r"@media \(pointer: coarse\) \{ \.pl-autobtn \{([^}]*)\}", self.css).group(1))     # the corner icon is touch sized
+        self.assertIn("width: 44px", re.search(r"@media \(pointer: coarse\)[^{]*\{ \.pl-autobtn \{([^}]*)\}", self.css).group(1))     # the corner icon is touch sized
         reduce = self.css[self.css.index("prefers-reduced-motion: reduce"):]
         self.assertIn("transition: none", reduce)
         text = (WEB / "i18n.js").read_text(encoding="utf-8")

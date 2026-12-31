@@ -113,7 +113,26 @@ class _ConversationsPaneState extends State<ConversationsPane> {
     _load();
   }
 
-  /// Takes the folder out of the list; its files and conversations stay where they are.
+  /// Sends a deletion; where the setting asks about the notes learned only there, the person answers and it is sent again. Closing the question deletes nothing.
+  Future<void> _drop(String path, Map<String, dynamic> body) async {
+    try {
+      await widget.api.post(path, body);
+    } on ApiError catch (e) {
+      if (e.code != 'ask_notes') return _say(e.message);
+      if (!mounted) return;
+      final notes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(content: Text(Texts.t('conv.notes.ask', ['${e.notes}'])), actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(Texts.t('conv.cancel'))),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(Texts.t('conv.notes.delete'))),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: Text(Texts.t('conv.notes.keep'))),
+        ]),
+      );
+      if (notes != null) await _drop(path, {...body, 'notes': notes});
+    }
+  }
+
+  /// Takes the folder out of the list with its conversations; its code stays where it is.
   Future<void> _removeFolder(Map<String, dynamic> p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -123,11 +142,7 @@ class _ConversationsPaneState extends State<ConversationsPane> {
       ]),
     );
     if (ok != true) return;
-    try {
-      await widget.api.post('/api/agent/projects/remove', {'path': '${p['path']}'});
-    } on ApiError catch (e) {
-      _say(e.message);
-    }
+    await _drop('/api/agent/projects/remove', {'path': '${p['path']}'});
     _load();
   }
 
@@ -144,11 +159,7 @@ class _ConversationsPaneState extends State<ConversationsPane> {
       ]),
     );
     if (ok != true) return;
-    try {
-      await widget.api.post('/api/agent/sessions/${s.id}/delete');
-    } on ApiError catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    }
+    await _drop('/api/agent/sessions/${s.id}/delete', {});
     _load();
   }
 

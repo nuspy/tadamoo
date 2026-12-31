@@ -1351,6 +1351,12 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .cv-fav, .cv-del { flex: none; min-width: 24px; min-height: 24px; border-radius: 5px; background: var(--raised); color: var(--fg-3); font: 400 14px/1 var(--font-sans); }
 .cv-fav:hover, .cv-del:hover { background: var(--raised); color: var(--fg); }
 .cv-fav[aria-pressed="true"] { color: var(--warn); }
+.cv.asks { flex-wrap: wrap; }
+.cv-ask { flex: 1 1 100%; padding: 6px 8px 8px; font-size: 12.5px; color: var(--fg); }
+.cv-ask p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.cv-ask-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.cv-ask .btn { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
+@media (pointer: coarse), (max-width: 800px) { .cv-ask .btn { min-height: 44px; } }
 .cv-del.sure { padding: 0 6px; color: #FF8A8A; font-size: 11px; font-weight: 600; }
 .cv-empty { margin: 8px; font: 400 12px/1.4 var(--font-sans); color: var(--fg-3); }.slashhost { position: relative; height: 0; order: -1; }
 .slashmenu { position: absolute; left: 0; right: 0; bottom: 6px; z-index: 6; max-height: min(calc(46vh / var(--z, 1)), 420px); max-height: min(calc(46dvh / var(--z, 1)), 420px); overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }

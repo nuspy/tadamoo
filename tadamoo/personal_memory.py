@@ -47,9 +47,12 @@ MESSAGE_CHARS = 1800                            # most text one answer's notes m
 PER_SECTION = {"low": 1, "normal": 2, "high": 4, "highest": 8}
 CORE = {"high": 2, "highest": 6}                # items of a section put in at the start of a conversation even without a match
 
+ON_DELETE = ("ask", "keep", "delete")           # ask the person each time, keep the notes, delete them with the conversation
+
 DEFAULTS: Dict[str, Any] = {
     "learn_long": True, "learn_short": True, "use_long": True, "use_short": True,
     "short_days": 21, "long_days": 0,            # how far back the notes put in an answer go (0: no limit); older ones are found only when asked for
+    "on_delete": "keep",                         # the notes learned only from a conversation when it is deleted: one of ON_DELETE
     "cloud_ok": False,                           # also put the notes in a request that goes to a provider other than this PC's own model
     "weights": {**{s: ("low" if s in INFERRED_SECTIONS else "normal") for s in LONG_SECTIONS}, **{s: "normal" for s in SHORT_SECTIONS}},
 }
@@ -175,6 +178,8 @@ class PersonalMemory:
                 for k, hi in (("short_days", 36500), ("long_days", 36500)):
                     if isinstance(raw.get(k), int) and not isinstance(raw.get(k), bool) and 0 <= raw[k] <= hi:
                         out[k] = raw[k]
+                if raw.get("on_delete") in ON_DELETE:
+                    out["on_delete"] = raw["on_delete"]
                 if raw.get("format", 1) < 2 and out["short_days"] == 14:
                     out["short_days"] = DEFAULTS["short_days"]
                 if isinstance(raw.get("weights"), dict):
@@ -198,6 +203,10 @@ class PersonalMemory:
                     if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 36500 or (k == "short_days" and v < 1):
                         raise PersonalMemoryError(f"{k}: a number of days" + (" (1 or more)" if k == "short_days" else " (0: no limit)"))
                     new[k] = v
+            if "on_delete" in changes:
+                if changes["on_delete"] not in ON_DELETE:
+                    raise PersonalMemoryError(f"on_delete: one of {', '.join(ON_DELETE)}")
+                new["on_delete"] = changes["on_delete"]
             if "weights" in changes:
                 if not isinstance(changes["weights"], dict):
                     raise PersonalMemoryError("weights: one level for each section")
@@ -332,6 +341,13 @@ class PersonalMemory:
             data["items"] = {k: v for k, v in data["items"].items() if k != item_id}
             self._write(data)
             return True
+
+    def learned_only_from(self, conversations: Iterable[str]) -> int:
+        """How many notes these conversations alone taught, whole or in a part: the ones that go when all of them are forgotten."""
+        those = set(conversations)
+        only = lambda note: bool(note.get("conversations")) and set(note["conversations"]) <= those
+        with self._lock:
+            return sum(1 for i in self._read()["items"].values() if (any(only(p) for p in i["parts"]) if i.get("parts") else only(i)))
 
     def forget_conversation(self, conversation: str) -> Dict[str, Any]:
         """Everything that was learned from one conversation: the messages still waiting to be learned from, and the notes that came only

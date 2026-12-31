@@ -40,12 +40,12 @@
     changed();
     return { ok: true, project: r.json.project };
   }
-  async function remove(value) {
-    const r = await api("POST", "/remove", { path: value });
-    if (!r.ok) return false;
+  async function remove(value, notes) {                                      // `notes`: the person's answer about the notes learned there, once they were asked
+    const r = await api("POST", "/remove", { path: value, ...(notes === undefined ? {} : { notes }) });
+    if (!r.ok) return { ok: false, message: errText(r), json: r.json };
     await load();
     changed();
-    return true;
+    return { ok: true };
   }
   async function rename(value, name) {
     const r = await api("POST", "/rename", { path: value, name });

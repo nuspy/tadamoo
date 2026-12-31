@@ -823,7 +823,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     String question = b.question;
-    if (b.kind == 'permission') question = '${b.question}\n${b.name} ${b.args.toString().length > 200 ? b.args.toString().substring(0, 200) : b.args}';
+    if (b.ownCode.isNotEmpty) {
+      question = Texts.t(b.ownCode == 'install' ? 'ask.own.install' : 'ask.own.change', ['${b.name} ${b.args.toString().length > 200 ? b.args.toString().substring(0, 200) : b.args}']);
+    } else if (b.kind == 'permission') {
+      question = '${b.question}\n${b.name} ${b.args.toString().length > 200 ? b.args.toString().substring(0, 200) : b.args}';
+    }
     if (b.kind == 'llm_handover') {
       final from = '${b.facts['from'] ?? ''}';
       final said = Texts.t('chat.q.llm_handover', [from.isEmpty ? Texts.t('chat.route.local') : from, routeWhy(b.facts)]);

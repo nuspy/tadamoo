@@ -1,11 +1,12 @@
 """Taking a conversation back out of the memories: its pieces in the index of past conversations and what was learned from it.
 
-A private conversation is kept out of both from the start (`keep_out`); "forget" also removes what was already taken (`forget`).
+A private conversation is kept out of both from the start (`keep_out`); "forget" also removes what was already taken (`forget`). When a
+conversation is deleted, the person's setting `on_delete` (tadamoo/personal_memory.py) says whether its notes go with it.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from tadamoo.memory_export import export_markdown
 from tadamoo.past import PastIndex
@@ -20,6 +21,15 @@ class Forgetter:
 
     def _personal_memories(self) -> list:
         return [self.personas.memory(p["slug"]) for p in self.personas.list()] if self.personas is not None else []
+
+    def on_delete(self) -> str:
+        """What the person chose for the notes of a conversation they delete: "ask", "keep" or "delete"."""
+        return self.memory.settings()["on_delete"] if self.memory is not None else "keep"
+
+    def notes_of(self, conversations: Iterable[str]) -> int:
+        """How many notes were learned only from these conversations, the ones the personalities wrote included."""
+        ids = list(conversations)
+        return sum(m.learned_only_from(ids) for m in ([self.memory] if self.memory is not None else []) + self._personal_memories())
 
     def keep_out(self, conversation: str) -> Dict[str, int]:
         """The conversation's pieces leave the index and its messages that wait to be learned from are dropped, and the diary loses its lines; notes already made stay."""

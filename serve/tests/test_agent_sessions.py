@@ -668,10 +668,47 @@ def test_a_deleted_conversation_is_no_longer_found_nor_remembered(make, ws, tmp_
     memory.add("long", "tastes", "Likes boats", conversation=sid)
     memory.add("long", "tastes", "Likes boats", conversation=other)
     assert past.set_card(sid, "CARD: Zanzibar", "model")
+    memory.set_settings({"on_delete": "delete"})
     out = mgr.delete(sid)
     assert out["deleted"] == sid and out["forgotten"]["chunks"] >= 2 and out["forgotten"]["notes"] == 1
     assert {h["session"] for h in past.search("Zanzibar")} == {other} and past.card_of(sid) is None
     assert [i["text"] for i in memory.items()] == ["Likes boats"]
+
+
+def test_the_notes_of_a_deleted_conversation_stay_unless_the_person_chose_otherwise(make, ws, tmp_path):
+    past, memory, forgetter = _memories(tmp_path)
+    mgr = make(past=past, forgetter=forgetter)
+
+    def one(text):
+        sid = mgr.create(ws, title="viaggio")["id"]
+        mgr.send(sid, "il traghetto per Zanzibar")
+        until(lambda: past.info(sid))
+        memory.add("long", "interests", text, conversation=sid)
+        return sid
+    texts = lambda: {i["text"] for i in memory.items()}
+    kept = one("Travels to Zanzibar")
+    out = mgr.delete(kept)                                                      # by default the notes stay, and the search loses the conversation
+    assert out["forgotten"]["notes"] == 0 and past.info(kept) is None and texts() == {"Travels to Zanzibar"}
+
+    memory.set_settings({"on_delete": "ask"})
+    sid = one("Sails at night")
+    with pytest.raises(RunError) as e:
+        mgr.delete(sid)
+    assert (e.value.code, e.value.count) == ("ask_notes", 1) and mgr.get(sid)["id"] == sid and past.info(sid)      # nothing was deleted before the answer
+    mgr.delete(sid, notes=True)
+    assert texts() == {"Travels to Zanzibar"}
+    sid = one("Eats early")
+    mgr.delete(sid, notes=False)
+    assert texts() == {"Travels to Zanzibar", "Eats early"}
+    bare = mgr.create(ws)["id"]
+    assert mgr.delete(bare)["deleted"] == bare                                  # nothing was learned there: nothing to ask
+
+    a, b = one("Walks a lot"), one("Reads maps")
+    with pytest.raises(RunError) as e:
+        mgr.delete_project_sessions(ws)
+    assert e.value.count == 2 and {mgr.get(a)["id"], mgr.get(b)["id"]} == {a, b}      # one question for the whole folder
+    mgr.delete_project_sessions(ws, True)
+    assert texts() == {"Travels to Zanzibar", "Eats early"}
 
 
 def test_a_conversation_deleted_while_it_is_being_indexed_does_not_come_back(make, ws, tmp_path):
@@ -693,6 +730,9 @@ def test_a_conversation_deleted_while_it_is_being_indexed_does_not_come_back(mak
 
 def test_a_deletion_that_cannot_reach_the_memories_says_so(make, ws):
     class Broken:
+        def on_delete(self):
+            return "delete"
+
         def forget(self, sid):
             raise OSError("locked")
     mgr = make(forgetter=Broken())
