@@ -32,6 +32,8 @@ def parse_args(description):
                          "--checkpoint (the others NVFP4), or with --splice PACK, a qwen4exp BF16 --checkpoint DIR and --out "
                          "(the others keep PACK's experts)")
     ap.add_argument("--nvfp4", action="store_true", help="Hy4 BF16 GGUF: use NVFP4 routed experts (Hy4.1 defaults to Q6_K and Q5_K, needs --hf-dir)")
+    ap.add_argument("--experts-type", choices=("q8_0", "q6_k", "q5_k", "q4_k"),
+                    help="Hy-MT3 BF16 --checkpoint: the format of the routed experts, rounded once from BF16 (default q8_0)")
     ap.add_argument("--experts-q5k", metavar="LAYERS", help="Hy4.1 BF16 GGUF: Q5_K, not Q6_K, routed experts in these layers (default 1-16,34-41; none: all Q6_K)")
     ap.add_argument("--dense-q6k", action="store_true", help="with --nvfp4: the attention, shared-expert and dense FFN projections as Q6_K")
     ap.add_argument("--into", metavar="PACK.basalt", help="with --dspark, --dfly, --drafter or --dmtp: add it to this pack, whose other sections stay as they are")

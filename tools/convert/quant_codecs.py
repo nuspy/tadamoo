@@ -255,6 +255,7 @@ def iq4_nl(x: np.ndarray, chunk: int = 1024) -> bytes:
     return out.tobytes()
 
 
+Q4K_BLOCK, Q4K_BYTES = 256, 144
 Q5K_BLOCK, Q5K_BYTES = 256, 176
 
 
@@ -265,11 +266,23 @@ def q5_k(x: np.ndarray, chunk: int = 128) -> bytes:
     (ggml leaves its search's codes there; they decode to the same values).
 
     Groups are columns of (32, groups) arrays, so a sum over axis 0 adds in ggml's order."""
+    return _k_min(x, chunk, 5)
+
+
+def q4_k(x: np.ndarray, chunk: int = 128) -> bytes:
+    """Q4_K blocks of 256 (144 bytes), rounded as ggml's `quantize_row_q4_K_ref`: the Q5_K search with 4-bit codes, 21 grids
+    from -1.0 in steps of 0.1 (see q5_k)."""
+    return _k_min(x, chunk, 4)
+
+
+def _k_min(x: np.ndarray, chunk: int, bits: int) -> bytes:
+    five = bits == 5
     nb = x.size // Q5K_BLOCK
     x = np.ascontiguousarray(x, dtype=np.float32).reshape(nb, Q5K_BLOCK)
-    out = np.empty((nb, Q5K_BYTES), np.uint8)
+    out = np.empty((nb, Q5K_BYTES if five else Q4K_BYTES), np.uint8)
     f = np.float32
-    top = f(31)
+    top = f(31 if five else 15)
+    rmin, nstep = (f(-0.5), 15) if five else (f(-1.0), 20)
     for i in range(0, nb, chunk):
         xc = x[i:i + chunk]
         n = xc.shape[0]
@@ -299,8 +312,8 @@ def q5_k(x: np.ndarray, chunk: int = 128) -> bytes:
         scale, low = f(1) / inv, lo.copy()
         grid(inv, low)
         best = error(scale, low)
-        for step in range(16):
-            grid((f(-0.5) + f(0.1) * f(step) + top) / np.where(live, hi - low, f(1)), low)
+        for step in range(nstep + 1):
+            grid((rmin + f(0.1) * f(step) + top) / np.where(live, hi - low, f(1)), low)
             np.multiply(w, codes, out=wl)
             sum_l = wl.sum(axis=0)
             sum_l2 = np.multiply(wl, codes, out=t).sum(axis=0)
@@ -335,8 +348,11 @@ def q5_k(x: np.ndarray, chunk: int = 128) -> bytes:
         o[:, 4:8] = ls[:, :4] | ((ls[:, 4:] >> 4) << 6)
         o[:, 8:12] = lm[:, :4] | ((lm[:, 4:] >> 4) << 6)
         o[:, 12:16] = (ls[:, 4:] & 15) | ((lm[:, 4:] & 15) << 4)
-        o[:, 16:48] = np.bitwise_or.reduce((q >> 4) << np.arange(8, dtype=np.uint8)[None, :, None], axis=1)
-        o[:, 48:176] = ((q[:, 0::2] & 15) | ((q[:, 1::2] & 15) << 4)).reshape(n, 128)
+        if five:
+            o[:, 16:48] = np.bitwise_or.reduce((q >> 4) << np.arange(8, dtype=np.uint8)[None, :, None], axis=1)
+            o[:, 48:176] = ((q[:, 0::2] & 15) | ((q[:, 1::2] & 15) << 4)).reshape(n, 128)
+        else:
+            o[:, 16:144] = ((q[:, 0::2] & 15) | ((q[:, 1::2] & 15) << 4)).reshape(n, 128)
     return out.tobytes()
 
 

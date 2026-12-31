@@ -34,6 +34,9 @@ from model_file import TENSOR_ALIGN, Stream  # noqa: E402
 ARCH = "hyv3"
 GGUF_ARCH = "hy_v3"
 Q8_0 = 8
+# the formats of a routed expert's rows: (ggml type id, values per block, bytes per block, quantizer)
+EXPERT_FORMATS = {"q8_0": (8, 32, 34, S.q8_0), "q6_k": (14, 256, 210, S.q6_k), "q5_k": (13, 256, 176, S.q5_k),
+                  "q4_k": (12, 256, 144, S.q4_k)}
 TYPE_ID = {"F32": 0, "Q8_0": 8, "BF16": 30}
 EXPERTS_PER_JOB = 4
 ROWS_PER_JOB = 1 << 22
@@ -207,17 +210,19 @@ class Plan:
 
 # ------------------------------------------------------------------ experts
 class Experts:
-    """The `experts` section: per MoE layer, n_experts blobs [gate | up | down] in Q8_0 rows."""
+    """The `experts` section: per MoE layer, n_experts blobs [gate | up | down] in rows of one format (`fmt`)."""
 
-    def __init__(self, ck: Checkpoint, kinds: str):
+    def __init__(self, ck: Checkpoint, kinds: str, fmt: str = "q8_0"):
         tx = ck.text
         self.ck = ck
+        self.fmt = fmt
+        self.type_id, self.qk, self.block_bytes, _ = EXPERT_FORMATS[fmt]
         self.n_expert = int(_req(tx, "num_experts"))
         self.ff = int(_req(tx, "moe_intermediate_size"))
         self.width = int(_req(tx, "hidden_size"))
-        if self.width % 256 or self.ff % 32 or (self.ff * self.width) % 256:
+        if self.width % 256 or self.ff % self.qk or (self.ff * self.width) % 256:
             raise S.ConvertError(f"experts of {self.width} x {self.ff} are not whole blocks of the grouped kernels")
-        self.blob = 3 * self.ff * (self.width // 32) * 34
+        self.blob = (2 * self.ff * (self.width // self.qk) + self.width * (self.ff // self.qk)) * self.block_bytes
         if self.blob % 16:
             raise S.ConvertError(f"an expert blob of {self.blob} bytes is not a multiple of 16")
         self.layers, offset = [], 0
@@ -230,8 +235,8 @@ class Experts:
 
     def layout_text(self) -> bytes:
         head = (f"# experts v6: layer gu_type d_type offset blob_bytes (n_expert {self.n_expert}, total {self.total}); "
-                f"a blob is [gate | up | down] in Q8_0 rows\n")
-        return (head + "".join(f"{l} {Q8_0} {Q8_0} {off} {self.blob}\n" for l, off in self.layers)).encode()
+                f"a blob is [gate | up | down] in {self.fmt.upper()} rows\n")
+        return (head + "".join(f"{l} {self.type_id} {self.type_id} {off} {self.blob}\n" for l, off in self.layers)).encode()
 
     def _spec(self, l: int, e: int):
         out = []
@@ -247,7 +252,7 @@ class Experts:
         def jobs():
             for l, _ in self.layers:
                 for e0 in range(0, self.n_expert, EXPERTS_PER_JOB):
-                    yield ("experts", [(l, e, self._spec(l, e)) for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))])
+                    yield ("experts", self.fmt, [(l, e, self._spec(l, e)) for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))])
         for b in S.bounded_imap(pool, _job, jobs(), depth):
             if isinstance(b, str):
                 raise S.ConvertError(b)
@@ -265,13 +270,14 @@ def _job(args):
         return S.q8_0(v.reshape(-1))
     if kind == "experts":
         out = []
-        for l, e, spec in args[1]:
+        quantize = EXPERT_FORMATS[args[1]][3]
+        for l, e, spec in args[2]:
             parts = []
             for path, off, nb, rows, cols in spec:
                 x = S._bf16_to_f32(np.fromfile(path, dtype="<u2", count=nb // 2, offset=off)).reshape(rows, cols)
                 if not np.isfinite(x).all():
                     return f"layer {l} expert {e}: a non-finite value"
-                parts.append(S.q8_0(x.reshape(-1)))
+                parts.append(quantize(x.reshape(-1)))
             out.append(b"".join(parts))
         return b"".join(out)
     return f"unknown job {kind}"
@@ -375,7 +381,7 @@ def build(a, Job, fingerprint, die) -> None:
         ck = Checkpoint(a.checkpoint)
         plan = Plan(ck)
         kinds = plan.kinds
-        experts = Experts(ck, kinds) if "E" in kinds else None
+        experts = Experts(ck, kinds, a.experts_type or "q8_0") if "E" in kinds else None
         name = a.name or ck.dir.name
         kv = model_kv(ck, name, kinds)
     except S.ConvertError as e:
@@ -416,7 +422,8 @@ def build(a, Job, fingerprint, die) -> None:
                 "checkpoint": {
                     "dir": ck.dir.name,
                     "config_sha256": hashlib.sha256((ck.dir / "config.json").read_bytes()).hexdigest(),
-                    "experts": "BF16 gate / up / down rounded once to Q8_0 (type 8), a blob [gate | up | down]",
+                    "experts": f"BF16 gate / up / down rounded once to {experts.fmt.upper()} (type {experts.type_id}), a blob [gate | up | down]"
+                               if experts is not None else "none",
                     "transforms": {k: METHODS[k] for k in sorted({t.how for t in plan.tensors.values()})},
                 },
             }

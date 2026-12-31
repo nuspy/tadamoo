@@ -147,12 +147,14 @@ def _ref_q6_k(x: np.ndarray) -> bytes:
     return out.tobytes()
 
 
-def _ref_q5_k(x: np.ndarray) -> bytes:
-    """ggml's quantize_row_q5_K_ref, one value at a time in float32 (codes 0 where the stored scale is 0)."""
+def _ref_q5_k(x: np.ndarray, bits: int = 5) -> bytes:
+    """ggml's quantize_row_q5_K_ref (bits 4: quantize_row_q4_K_ref: 15 levels, grids from -1.0 in 21 steps), one value at a time in
+    float32 (codes 0 where the stored scale is 0)."""
     f, out = np.float32, bytearray()
+    nmax, rmin, nstep = (31, -0.5, 15) if bits == 5 else (15, -1.0, 20)
 
     def code(v):
-        return min(31, max(0, int(np.rint(v))))
+        return min(nmax, max(0, int(np.rint(v))))
 
     def fit(g):
         """(scale, -min) of one 32-value group."""
@@ -175,11 +177,11 @@ def _ref_q5_k(x: np.ndarray) -> bytes:
                 e += wi * (diff * diff)
             return e
 
-        inv = f(31) / (high - low)
+        inv = f(nmax) / (high - low)
         scale = f(1) / inv
         best = error([code(inv * (v - low)) for v in g], scale, low)
-        for step in range(16):
-            inv = (f(-0.5) + f(0.1) * f(step) + f(31)) / (high - low)
+        for step in range(nstep + 1):
+            inv = (f(rmin) + f(0.1) * f(step) + f(nmax)) / (high - low)
             codes = [code(inv * (v - low)) for v in g]
             sl = sl2 = sxl = f(0)
             for c, wi, v in zip(codes, w, g):
@@ -216,7 +218,7 @@ def _ref_q5_k(x: np.ndarray) -> bytes:
                 q = code((v + m) / scale) if scale else 0
                 ql[32 * (j // 2) + i] |= (q & 15) << (4 * (j % 2))
                 qh[i] |= (q >> 4) << j
-        out += d.tobytes() + dm.tobytes() + scales + qh + ql
+        out += d.tobytes() + dm.tobytes() + scales + (qh if bits == 5 else b"") + ql
     return bytes(out)
 
 
@@ -631,6 +633,23 @@ class BitExactPerfParityTest(unittest.TestCase):
         # Non-contiguous view
         self.assertEqual(S.q6_k(x[::3]), _ref_q6_k(x[::3]))
         self.assertEqual(S.q6_k(np.empty(0, dtype=np.float32)), b"")
+
+    def test_q4_k_matches_ggml_reference(self):
+        rng = np.random.default_rng(14)
+        x = (rng.standard_normal((9, 256)) * 0.02).astype(np.float32)
+        x[1], x[2], x[3] = 0, 1, -1
+        x[4], x[5] = np.abs(x[4]), -np.abs(x[5])
+        x[6, 32:64] *= np.float32(1e-4)        # a group whose stored scale is 0
+        x[7] = 0
+        x[7, 100] = -3
+        got = S.q4_k(x)
+        self.assertEqual(len(got), 9 * S.Q4K_BYTES)
+        self.assertEqual(got, _ref_q5_k(x, 4))
+        self.assertEqual(S.q4_k(x, chunk=2), got)
+        self.assertEqual(S.q4_k(x[::2]), _ref_q5_k(x[::2], 4))
+        self.assertEqual(S.q4_k(np.empty(0, dtype=np.float32)), b"")
+        many = (rng.standard_normal((300, 256)) * rng.choice([0.003, 0.05, 1.0], (300, 1))).astype(np.float32)
+        self.assertEqual(S.q4_k(many), _ref_q5_k(many, 4))
 
     def test_q5_k_matches_ggml_reference(self):
         rng = np.random.default_rng(13)

@@ -93,8 +93,8 @@ def make_checkpoint(root: pathlib.Path, rng, drop=(), extra=()):
     return ref
 
 
-def run_convert(root, out):
-    return subprocess.run([sys.executable, str(HERE / "convert.py"), "--checkpoint", str(root), "--out", str(out), "--workers", "2"],
+def run_convert(root, out, *extra):
+    return subprocess.run([sys.executable, str(HERE / "convert.py"), "--checkpoint", str(root), "--out", str(out), "--workers", "2", *extra],
                           capture_output=True, text=True, check=False)
 
 
@@ -163,6 +163,39 @@ class Hyv3CheckpointTest(unittest.TestCase):
                 np.testing.assert_allclose(np.frombuffer(raw, "<f4"), ref[src].reshape(-1), rtol=1e-6, err_msg=name)
             e, _ = tensor(mf, meta, "token_embd.weight")
             self.assertEqual((e["type"], e["shape"]), ("BF16", [H, VOCAB]))
+
+    @needs_regex
+    def test_experts_in_a_lower_format_are_the_rows_rounded_once(self):
+        global FF_EXP
+        rng = np.random.default_rng(13)
+        small, FF_EXP = FF_EXP, 256        # the K formats' blocks are 256 values: a down row of 64 is not whole
+        try:
+            for fmt, type_id, quantize, block in (("q6_k", 14, S.q6_k, 210), ("q5_k", 13, S.q5_k, 176), ("q4_k", 12, S.q4_k, 144)):
+                with tempfile.TemporaryDirectory() as td:
+                    root, out = pathlib.Path(td) / "ckpt", pathlib.Path(td) / "mini.basalt"
+                    ref = make_checkpoint(root, rng)
+                    proc = run_convert(root, out, "--experts-type", fmt)
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    mf = ModelFile(str(out))
+                    ex = H3.Experts(H3.Checkpoint(root), "DE", fmt)
+                    self.assertEqual(ex.blob, (2 * FF_EXP * (H // 256) + H * (FF_EXP // 256)) * block)
+                    lines = [ln for ln in mf.read("experts.layout").decode().splitlines() if not ln.startswith("#")]
+                    self.assertEqual(lines, [f"1 {type_id} {type_id} 0 {ex.blob}"], fmt)
+                    blobs = mf.read("experts")
+                    for e in range(N_EXP):
+                        p = f"model.layers.1.mlp.experts.{e}."
+                        want = b"".join(quantize(ref[p + r + "_proj.weight"].reshape(-1)) for r in ("gate", "up", "down"))
+                        self.assertEqual(blobs[e * ex.blob:(e + 1) * ex.blob], want, f"{fmt} expert {e}")
+                    self.assertIn(fmt.upper(), json.loads(mf.read("meta"))["checkpoint"]["experts"])
+            with tempfile.TemporaryDirectory() as td:       # experts too narrow for the format stop the conversion
+                FF_EXP = small
+                root, out = pathlib.Path(td) / "ckpt", pathlib.Path(td) / "mini.basalt"
+                make_checkpoint(root, rng)
+                proc = run_convert(root, out, "--experts-type", "q4_k")
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("not whole blocks", proc.stdout + proc.stderr)
+        finally:
+            FF_EXP = small
 
     def test_a_missing_tensor_and_an_unknown_one_are_refused(self):
         rng = np.random.default_rng(12)

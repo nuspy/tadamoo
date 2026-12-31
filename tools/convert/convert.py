@@ -786,6 +786,8 @@ def main():
             ap.error("--experts-mxfp8 goes with a gemma4 or Qwen4 MoE checkpoint")
         if a.mlp_nvfp4 and checkpoint_model_type(Path(a.checkpoint)) not in ("gemma4", "gemma4_unified"):
             ap.error("--mlp-nvfp4 goes with a gemma4 --checkpoint")
+        if a.experts_type and checkpoint_model_type(Path(a.checkpoint)) != "hy_v3":
+            ap.error("--experts-type goes with a Hy-MT3 --checkpoint")
         if checkpoint_model_type(Path(a.checkpoint)) in ("gemma4", "gemma4_unified"):
             if a.head:
                 ap.error("--head goes with a qwen35 checkpoint")
