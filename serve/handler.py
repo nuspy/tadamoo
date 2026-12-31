@@ -6106,6 +6106,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 _SESSIONS.plan_mods = lambda plan_id: self._plan_service().mods_of(plan_id)       # what a plan turns on or off among the mods
                 threading.Thread(target=_SESSIONS.index_all_past, name="past-backfill", daemon=True).start()      # the conversations saved before the index
                 self._diary()                             # writes the page of each day that is over
+                studies = self._studies()                 # a change of TaDaMoo put in use by a restart is told to the conversation that asked for it
+                studies.deliver, studies.idle = _SESSIONS.deliver, lambda: not _SESSIONS.at_work()
+                studies.after_start()
                 self._routines()                          # the clock of the routines starts with the conversations
             return _SESSIONS
 

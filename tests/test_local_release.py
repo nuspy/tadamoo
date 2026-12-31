@@ -138,6 +138,65 @@ class RunTest(Base):
         self.assertEqual(calls[:2], ["stop", "start"])
         self.assertEqual((self.copy_path / "bin" / "basalt.exe").read_text(), "old")        # the old programs were put back
 
+    def own_change(self, name="a.py", text="broken\n", mod="sm-1"):
+        """A change of TaDaMoo's own in the chain, not released yet."""
+        git(self.copy_path, "checkout", "-q", "-b", "self/0001-mine")
+        (self.copy_path / name).write_text(text)
+        git(self.copy_path, "commit", "-q", "-am", f"self: mine\n\nSelf-Mod-Id: {mod}\nSelf-Limit: k")
+
+    def result(self):
+        return json.loads((self.self_dir / lr.RESULT).read_text(encoding="utf-8"))
+
+    def broken_with(self, name, text):
+        """Starts only when `name` in the copy does not hold `text`."""
+        release = self.make()
+        real = release.exec
+
+        def exec_(argv, **kw):
+            code = real(argv, **kw)
+            if argv[0].endswith("TaDaMooSupervisor.exe") and argv[1] == "start":
+                self.up = (self.copy_path / name).read_text() != text
+            return code
+        release.exec = exec_
+        return release
+
+    def test_its_own_change_that_does_not_start_is_taken_back_and_the_program_runs_again(self):
+        self.own_change()
+        self.change("b.py", "theirs\n")
+        release = self.broken_with("a.py", "broken\n")
+        with self.assertRaises(lr.Failed) as e:
+            release.run()
+        self.assertIn("the old one is back", str(e.exception))
+        self.assertTrue(self.up)
+        self.assertEqual(((self.copy_path / "a.py").read_text(), (self.copy_path / "b.py").read_text()), ("1\n", "theirs\n"))      # only its own change went
+        self.assertEqual((self.result()["state"], self.result()["reverted"]), ("failed", ["sm-1"]))
+        self.assertIn("self: mine", git(self.copy_path, "log", "--format=%s"))                                                     # the history is not rewritten
+
+    def test_a_fault_of_masters_commits_puts_the_files_of_the_last_release_back(self):
+        old = self.release.last()["commit"]
+        self.own_change("b.py", "fine\n")
+        self.change("a.py", "broken\n")
+        with self.assertRaises(lr.Failed):
+            self.broken_with("a.py", "broken\n").run()
+        self.assertTrue(self.up)
+        self.assertEqual(git(self.copy_path, "rev-parse", "--short=10", "HEAD"), old)
+        self.change("a.py", "mended\n")                             # the next release goes on from the tip of the chain
+        self.assertEqual(self.release.run()["built"], [])
+        self.assertEqual((self.copy_path / "a.py").read_text(), "mended\n")
+        self.assertEqual(self.result()["state"], "done")
+
+    def test_a_version_that_fails_its_try_leaves_the_copy_as_before_and_stops_nothing(self):
+        self.own_change()
+
+        def probe(release):
+            if (self.copy_path / "a.py").read_text() == "broken\n":
+                raise lr.Failed("the new version does not start: nothing is installed")
+        with mock.patch.object(lr.LocalRelease, "probe", probe), self.assertRaises(lr.Failed):
+            self.release.run()
+        self.assertEqual((self.copy_path / "a.py").read_text(), "1\n")
+        self.assertFalse([c for c in self.ran if c[0] == "TaDaMooSupervisor.exe"])
+        self.assertEqual(self.result()["reverted"], ["sm-1"])
+
     def test_a_model_being_loaded_holds_the_release(self):
         release = self.make()
         release.health = lambda port: {"loading": True}

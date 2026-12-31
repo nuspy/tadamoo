@@ -3,8 +3,10 @@ conversation that asked for a development goes on while the author and the judge
 the folder `self/proposals` of the user data; the person reads the proposal in Settings > Memories > Lessons and accepts or refuses it.
 Accepting records their yes. Where the self-development copy is set up (tadamoo/selfgit.py), the accepted change is then put in its chain:
 a branch of the copy with the proposal's tests run there. The copy follows the person's master when they ask: where git cannot join a file,
-a model joins it (tadamoo/selfmerge.py) and the places it is not sure of wait for the person's choice. The sources this server runs from are
-never written here."""
+a model joins it (tadamoo/selfmerge.py) and the places it is not sure of wait for the person's choice.
+
+A change that is in the chain is then put in use: a local release (tadamoo/local_release.py) starts when no conversation is at work, the program starts again with the new code,
+and the conversations that met the limit are told and go on. A version that does not start is taken back, and that is told too."""
 from __future__ import annotations
 
 import json
@@ -18,9 +20,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from tadamoo import selfgit, selflimits, selfmerge, selfstudy
+from tadamoo.local_release import RESULT
 
 INSTALL = "install.json"                    # where an accepted proposal stands in the copy: installing, installed, failed, reverted
 SYNC = "sync.json"                          # where bringing the person's master into the copy stands: syncing, joining, asking, merged, current, failed
+RELEASE_MAX_S = 7200.0                                         # an engine built from nothing and its tests take less
 SYNC_BUSY = ("syncing", "joining", "finishing")
 
 log = logging.getLogger("tadamoo.selfstudy")
@@ -36,6 +40,9 @@ class Studies:
         self._git = threading.Lock()                              # one change of the copy at a time
         self.run_tests = None                                     # how the proposal's tests run in the copy (default: pytest there)
         self.release: Optional[Callable[[], Dict[str, Any]]] = None   # starts a local release; the server sets it. None: an accepted change waits in the chain for the person's own release
+        self.deliver: Optional[Callable[..., Any]] = None         # (conversation, text, provenance, run_id): a message to a conversation; the server sets it
+        self.idle: Callable[[], bool] = lambda: True              # no conversation is at work: a release stops the program
+        self.wait_s = 3.0
         self._syncing = False                                     # the person's master is being brought into the copy
 
     def _limits(self) -> selflimits.Limits:
@@ -158,16 +165,83 @@ class Studies:
         return self.install_of(key)
 
     def _release_after(self, key: str, done: Dict[str, Any]) -> None:
-        """A fault of TaDaMoo that the harness itself found (the limit's source) is mended and released as one act of the person's yes: once its change is in the chain and
-        its tests passed, a local release is started with the new code. What a conversation developed on its own (a new capability) is left in the chain, as before."""
-        row = next((r for r in self._limits().rows() if r["key"] == key), None)
-        if self.release is None or done.get("state") != "installed" or row is None or row.get("source") != "harness":
+        """The person's yes to a change is a yes to having it in use: once it is in the chain and its tests passed, a local release is started with the new code, as soon as no
+        conversation is at work. What came of it is told to the conversations that met the limit (`follow`)."""
+        if self.release is None or done.get("state") not in ("installed", "reverted"):
             return
+        if not self.idle():
+            self._note_install(key, **{**done, "release": {"state": "waiting", "at": time.time()}})
+            while not self.idle():
+                time.sleep(self.wait_s)
+        at = time.time()
         try:
-            started = self.release()
+            started = {"at": at, **self.release()}
         except Exception as exc:                                    # the release did not start: the change stays in the chain, and it is said
-            started = {"state": "failed", "reason": f"{type(exc).__name__}: {exc}"[:300]}
+            started = {"state": "failed", "at": at, "reason": f"{type(exc).__name__}: {exc}"[:300]}
         self._note_install(key, **{**done, "release": started})
+        if started["state"] == "started":
+            self._follow(key)
+
+    def after_start(self) -> None:
+        """When the server starts: the releases the last one began, or was waiting to begin, are followed to their end."""
+        for row in self._limits().rows():
+            inst = self.install_of(row["key"]) or {}
+            state = (inst.get("release") or {}).get("state")
+            if state == "started":
+                _thread(lambda k=row["key"]: self._follow(k))
+            elif state == "waiting":
+                _thread(lambda k=row["key"], i=inst: self._release_after(k, {n: v for n, v in i.items() if n not in ("key", "at", "release")}))
+
+    def _follow(self, key: str) -> None:
+        """Waits for the end of the release this change is in, writes it down and tells the conversations. The release stops this server on its way: the next one goes on from here."""
+        inst = self.install_of(key) or {}
+        begun = inst["release"].get("at") or 0
+        end = None
+        while end is None:
+            try:
+                found = json.loads((self.dir / RESULT).read_text(encoding="utf-8"))
+                end = found if found.get("at", 0) >= begun else None
+            except (OSError, ValueError):
+                pass
+            if end is None:
+                if time.time() - begun > RELEASE_MAX_S:
+                    end = {"state": "failed", "reason": "the release did not say how it ended: see release.log", "at": time.time()}
+                else:
+                    time.sleep(self.wait_s)
+        taken_back = inst.get("id") in (end.get("reverted") or [])
+        now = {n: v for n, v in inst.items() if n not in ("key", "at")}
+        self._note_install(key, **{**now, "release": end, **({"state": "failed", "reason": end.get("reason", "")} if taken_back else {})})
+        self._tell(key, inst.get("state") == "reverted", end)
+
+    def _tell(self, key: str, was_revert: bool, end: Dict[str, Any]) -> None:
+        """The conversations that met this limit go on: the change is in use, or it is not and the version of before is."""
+        row = next((r for r in self._limits().rows() if r["key"] == key), None)
+        if row is None or self.deliver is None:
+            return
+        proposal = (selfstudy.load(self.dir, key) or {}).get("proposal") or {}
+        title, good = proposal.get("title") or row.get("what") or key, end.get("state") == "done"
+        waiting: Dict[str, List[str]] = {}
+        for w in row["waiting"]:
+            waiting.setdefault(w["session"], []).append(w["request"])
+        for session in dict.fromkeys([*row["sessions"], *waiting]):
+            if not session:
+                continue
+            if good and was_revert:
+                text = f"The change of TaDaMoo «{title}» was taken back as the person asked, and the program was started again without it. Tell them in one sentence."
+            elif good:
+                text = (f"The change of TaDaMoo the person accepted, «{title}», is in use now: its tests passed and the program was started again with it. "
+                        "Tell the person in one or two sentences what TaDaMoo can do now that it could not before.")
+                if waiting.get(session):
+                    text += " Then do what they had left waiting for it: " + " / ".join(waiting[session])
+            else:
+                text = (f"The new version of TaDaMoo with the change «{title}» could not be put in use ({end.get('reason') or 'no reason was given'}), and the version of before is "
+                        "running. Tell the person in one or two sentences, and do not try to change TaDaMoo by yourself.")
+            try:
+                self.deliver(session, text, "harness", f"release:{key}:{int(end.get('at') or 0)}")
+            except Exception as exc:                               # the conversation was deleted: the list still says how it went
+                log.info("the end of the release was not told to %s: %s", session, type(exc).__name__)
+        if good and not was_revert and row["waiting"]:
+            self._limits().served(key)
 
     def revert(self, key: str) -> Dict[str, Any]:
         """Takes the change of this limit back out of the chain, with a new commit."""
@@ -177,7 +251,9 @@ class Studies:
         with self._git:
             done = copy.revert(str(now.get("id") or ""))
         if done["state"] == "reverted":
-            self._note_install(key, state="reverted", branch=done["branch"], commit=done["commit"], id=now.get("id"))
+            out = {"state": "reverted", "branch": done["branch"], "commit": done["commit"], "id": now.get("id")}
+            self._note_install(key, **out)
+            _thread(lambda: self._release_after(key, out))
         else:
             self._note_install(key, **{**now, "revert_failed": done.get("reason", "")})
         return self.install_of(key) or {}
@@ -286,6 +362,10 @@ class Studies:
         self._limits().decide(key, "accepted" if decision == "accept" else "other")
         if decision == "accept":
             self.install(key)
+
+
+def _thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, name="self-release", daemon=True).start()
 
 
 def start_local_release(self_dir: "str | Path") -> Dict[str, Any]:

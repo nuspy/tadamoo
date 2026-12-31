@@ -107,6 +107,7 @@ class LessonsPageTest(unittest.TestCase):
         keys |= {f"ls.limits.kind.{k}" for k in ("missing", "unfit", "better", "idea")} | {f"ls.limits.state.{k}" for k in ("open", "other", "study", "proposed", "accepted", "idea.no")}
         keys |= {f"ls.study.tool.{k}" for k in ("list_dir", "read_file", "search", "propose", "tests", "judge", "other")} | {"ls.study.stopped", "ls.study.failed"}
         keys |= {f"ls.prop.verdict.{k}" for k in ("approve", "revise", "reject", "unread")} | {"ls.prop.class.1", "ls.prop.class.2", "ls.prop.compiles", "ls.prop.compiles.no"}
+        keys |= {f"ls.rel.{k}" for k in ("waiting", "started", "done", "failed")}
         keys |= {"ls.inst.where", "ls.inst.installed", "ls.inst.reverted"}
         keys |= {f"ls.sync.{k}" for k in ("start", "again", "syncing", "joining", "finishing", "current", "merged", "whole", "noquestion", "gone.chain", "gone.master",
                                           "keep.joined", "keep.chain", "keep.master")}

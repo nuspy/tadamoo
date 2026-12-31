@@ -74,7 +74,7 @@
   /* while a study runs the list is read again every few seconds; only the block of the limits is drawn again, so what the person is writing below stays */
   async function watchStudies() {
     clearTimeout(studyTimer);
-    if (!(limits.some(l => (l.study && l.study.state === "running") || (l.install && l.install.state === "installing")) || SYNC_BUSY.includes(sync.state)) || !host.isConnected) return;
+    if (!(limits.some(l => (l.study && l.study.state === "running") || (l.install && (l.install.state === "installing" || ["waiting", "started"].includes((l.install.release || {}).state)))) || SYNC_BUSY.includes(sync.state)) || !host.isConnected) return;
     studyTimer = setTimeout(async () => {
       const m = await api("GET", "api/self-limits");
       if (m.ok) { setSync(m.data.sync || {}); limits = m.data.limits || []; limits.forEach(l => { if (l.proposal && proposals[l.key] && proposals[l.key].at !== l.proposal.at) delete proposals[l.key]; }); }
@@ -186,6 +186,11 @@
       bar.append(btn(T("ls.inst.again"), "primary", () => answerProposal(l.key, "accept")));
     } else if (inst && inst.state === "reverted") box.append(labelled(T("ls.inst.title"), T("ls.inst.reverted", inst.branch || "", inst.commit || "")));
     else if (!inst && l.state === "accepted" && copyReady) bar.append(btn(T("ls.inst.put"), "primary", () => answerProposal(l.key, "accept")));      // accepted before the copy existed
+    const rel = inst && inst.release && inst.state !== "failed" ? inst.release.state : "";      // whether the program runs with it
+    if (["waiting", "started", "done", "failed"].includes(rel)) {
+      const said = el("p", "ls-study" + (rel === "failed" ? " bad" : ""), T("ls.rel." + rel, inst.release.reason || ""));
+      said.setAttribute("role", "status"); box.append(said);
+    }
     box.append(el("p", "help", T(inst || copyReady ? "ls.inst.where" : l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
     if (l.state === "proposed") {                           // the third answer: rework it, and how
       const how = el("textarea", "ls-rework"), lab = el("label", "ls-line", T("ls.prop.rework.how")), go = btn(T("ls.prop.rework"), "", () => { if (how.value.trim()) studyLimit(l.key, false, how.value.trim()); else how.focus(); });

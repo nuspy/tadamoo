@@ -188,24 +188,80 @@ def studies(tmp_path):
     return made, selflimits.Limits(tmp_path)
 
 
-def test_a_fix_of_a_fault_the_harness_found_is_released_once_it_is_installed(tmp_path):
-    s, limits = studies(tmp_path)
-    key = limits.report("unfit", "publish_output_file refused a zip", "publish_output_file", source="harness")["key"]
-    seen = []
-    s.release = lambda: seen.append(1) or {"state": "started", "pid": 7}
-    s._release_after(key, {"state": "installed", "branch": "self/0002-x"})
-    assert seen == [1] and s.install_of(key)["release"] == {"state": "started", "pid": 7} and s.install_of(key)["branch"] == "self/0002-x"
+def ended(s, **end):
+    """A release that started and ended at once, as its process writes it."""
+    import json
+    import time
+
+    def release():
+        (s.dir / "release_result.json").write_text(json.dumps({"at": time.time() + 1, **end}), encoding="utf-8")
+        return {"state": "started", "pid": 7}
+    return release
 
 
-def test_nothing_is_released_for_a_capability_a_conversation_proposed_or_a_change_that_did_not_install(tmp_path):
+@pytest.mark.parametrize("source", ["harness", ""])
+def test_every_change_the_person_accepted_is_put_in_use_and_the_conversation_is_told(tmp_path, source):
     s, limits = studies(tmp_path)
-    own = limits.report("missing", "a tool to merge contacts", "contacts_merge")["key"]
+    key = limits.report("missing", "a tool to merge contacts", "contacts_merge", session="c1", source=source)["key"]
+    limits.wait(key, "c1", "merge Anna and Anna B.")
+    told = []
+    s.release, s.deliver = ended(s, state="done", commit="abc"), lambda *a: told.append(a)
+    s._release_after(key, {"state": "installed", "branch": "self/0002-x", "id": "sm-1"})
+    kept = s.install_of(key)
+    assert kept["release"]["state"] == "done" and kept["branch"] == "self/0002-x" and kept["state"] == "installed"
+    assert len(told) == 1 and told[0][0] == "c1" and told[0][2] == "harness" and "is in use now" in told[0][1] and "merge Anna and Anna B." in told[0][1]
+    assert limits.rows()[0]["waiting"] == []                             # brought back: they wait no longer
+
+
+def test_nothing_is_released_when_a_change_did_not_install_or_there_is_no_release(tmp_path):
+    s, limits = studies(tmp_path)
     found = limits.report("unfit", "a tool refused", "x_tool", source="harness")["key"]
     s.release = lambda: pytest.fail("no release was to be started")
-    s._release_after(own, {"state": "installed"})
     s._release_after(found, {"state": "failed"})
     s.release = None
     s._release_after(found, {"state": "installed"})
+
+
+def test_a_version_that_did_not_start_is_told_and_the_change_is_marked_as_taken_back(tmp_path):
+    s, limits = studies(tmp_path)
+    key = limits.report("unfit", "a tool refused", "x_tool", session="c1")["key"]
+    limits.wait(key, "c1", "try the tool")
+    told = []
+    s.release, s.deliver = ended(s, state="failed", reason="the new version does not start", reverted=["sm-1"]), lambda *a: told.append(a)
+    s._release_after(key, {"state": "installed", "id": "sm-1"})
+    kept = s.install_of(key)
+    assert kept["state"] == "failed" and "does not start" in kept["reason"] and "the version of before is running" in told[0][1]
+    assert limits.rows()[0]["waiting"]                                    # what waited still waits
+
+
+def test_a_release_waits_for_the_work_under_way(tmp_path):
+    s, limits = studies(tmp_path)
+    key = limits.report("unfit", "a tool refused", "x_tool")["key"]
+    busy, seen = [1, 1, 1], []
+    s.wait_s = 0.0
+    s.idle = lambda: not busy or bool(busy.pop() and False)
+    real = ended(s, state="done")
+    s.release = lambda: seen.append((list(busy), s.install_of(key)["release"]["state"])) or real()
+    s._release_after(key, {"state": "installed"})
+    assert seen == [([], "waiting")] and s.install_of(key)["release"]["state"] == "done"
+
+
+def test_the_server_that_comes_back_goes_on_from_the_release_the_last_one_began(tmp_path):
+    import json
+    import time
+    s, limits = studies(tmp_path)
+    key = limits.report("unfit", "a tool refused", "x_tool", session="c1")["key"]
+    s._note_install(key, state="installed", id="sm-1", release={"state": "started", "at": time.time() - 5})
+    (tmp_path / "release_result.json").write_text(json.dumps({"at": time.time(), "state": "done"}), encoding="utf-8")
+    told = []
+    s.deliver = lambda *a: told.append(a)
+    s.after_start()
+    end = time.monotonic() + 5
+    while not told and time.monotonic() < end:
+        time.sleep(0.02)
+    assert told and s.install_of(key)["release"]["state"] == "done"
+    s.after_start()                                                       # another start: it is not told twice
+    assert len(told) == 1
 
 
 def test_a_release_that_does_not_start_is_said_and_the_change_stays_in_the_chain(tmp_path):

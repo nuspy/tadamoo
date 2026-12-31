@@ -2112,6 +2112,11 @@ class SessionManager:
         except Exception:
             return False                                        # the index never gets in the way of the conversation
 
+    def at_work(self) -> bool:
+        """Whether a conversation is doing something now (one that waits for the person is not)."""
+        with self._lock:
+            return any(r.get("state") in ("busy", "starting") for r in self.records)
+
     def said_between(self, start: float, end: float) -> List[Dict[str, Any]]:
         """What was said from `start` to `end` in each conversation that may be remembered (the ones the index of earlier conversations takes), for the
         diary: {"id", "title", "messages"}, the oldest first. A branch counts from when it was made: what it copied belongs to the first one."""

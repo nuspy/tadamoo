@@ -6,6 +6,14 @@ Costruita la copia e la sua catena (`tadamoo/selfgit.py`); non costruite le cart
 sostituzione da parte del supervisore. Finché non ci sono, il programma parte direttamente dalla cartella della copia:
 una modifica della catena entra in uso al riavvio successivo.
 
+- **Dopo il tuo sì la modifica entra in uso da sola** (`serve/self_study.py`, `_release_after`): quando è nella catena e i suoi test
+  passano, e nessuna conversazione sta lavorando, parte la release locale (`tadamoo/local_release.py`), che compila ciò che serve,
+  prova la versione nuova su un'altra porta e riavvia. Vale anche per «Toglila». La conversazione che aveva incontrato il limite
+  riceve l'esito, lo racconta e riprende ciò che era rimasto in attesa.
+- **Una versione che non si compila, non supera la prova o non parte** viene tolta dalla copia: prima le sole modifiche di TaDaMoo
+  non ancora rilasciate, con un commit di revert; se non basta, i file tornano al commit dell'ultima release. L'esito è in
+  `release_result.json` nella cartella `self`.
+
 - **Il programma parte dalla copia** (dal 20 dicembre 2026): `supervisor.json` nei dati dice al supervisore la
   cartella da cui avviare (`"root"`), e la copia ha il suo `build-win`, il suo `bin\` e la sua `.venv`. Il supervisore
   legge quel file solo quando parte il servizio. Per tornare al repository principale: cancellare il file e
@@ -201,7 +209,7 @@ all'inizio di un build.
    viene segnalato; verdi lì, si cerca la modifica di auto-sviluppo che non regge togliendole una alla volta.
 6. Cartella di versione candidata, provata sul server di prova.
 
-Deciso: fin qui è automatico; l'**installazione** parte su tuo comando, perché ogni installazione è un riavvio.
+Deciso: fin qui è automatico; l'**installazione** parte con il tuo sì alla modifica, perché ogni installazione è un riavvio.
 La sincronizzazione aspetta se l'auto-programmazione sta lavorando nella copia, e si ferma se `origin/master`
 non discende più dal `master` già unito. La risoluzione dei conflitti da parte del modello non c'è: sarebbe
 una modifica fuori dal percorso con rapporto e autorizzazione.

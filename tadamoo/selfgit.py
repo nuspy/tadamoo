@@ -265,6 +265,12 @@ class Copy:
             git(self.path, "branch", "--quiet", "-D", branch, check=False)
             return {"state": "failed", "reason": str(exc)[:500]}
 
+    def use(self, commit: str) -> None:
+        """The copy's files as they were at `commit`; the chain stays as it is, and the next sync or change goes back to its tip."""
+        if not self.clean():
+            raise GitError("the copy has files changed outside a commit: nothing is done until it is clean")
+        git(self.path, "checkout", "--quiet", "--detach", commit)
+
     def revert(self, mod: str) -> Dict[str, Any]:
         """Takes a change of the chain back, as new commits on a branch of its own at the tip. A revert that does not apply is left undone."""
         self._on_tip()

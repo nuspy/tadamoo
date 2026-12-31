@@ -13,6 +13,9 @@ A local release does, in this order, and stops at the first step that fails:
 6. **install**: stop the program (the server and the engine with it, the voice service), put the new files in place keeping the old ones in `bin.prev`, start it again, wait until it
    answers; if it does not, put the old files back and start that. A model that is being loaded stops the release before anything is stopped.
 
+A version that cannot be built, tried or started is not left in the copy, because the program starts from there: TaDaMoo's own changes since the last release are taken back with
+new commits, and when that is not enough the copy's files go to the commit of the last release. How it ended is in `release_result.json` of the self folder.
+
 The tray and the desktop app run from the person's own folder today: they are rebuilt in the copy and swapped only when they already run from there, or when `move_apps` is asked
 (it also points the tray's start at login to the copy). Windows only for the build and the swap; the plan and the commit and sync steps are plain git.
 
@@ -36,6 +39,7 @@ from tadamoo import selfgit
 from serve.userdata import write_whole
 
 STATE = "local_release.json"
+RESULT = "release_result.json"                      # how the last release ended: read by the server, which tells the conversation that asked for the change
 HEALTH_WAIT_S = 150
 PROBE_WAIT_S = 60
 
@@ -120,6 +124,7 @@ class LocalRelease:
         if copy is None:
             raise Failed(f"the copy is not set up: {self.self_dir / selfgit.SETTINGS} is missing")
         self.copy = copy
+        self.reverted: List[str] = []                # TaDaMoo's own changes this release took back
 
     # ---- state
     def _state_file(self) -> Path:
@@ -296,7 +301,35 @@ class LocalRelease:
             time.sleep(1)
         return False
 
-    def install(self, comps: List[str]) -> None:
+    def _put_back(self, old: str, all_of_it: bool = False) -> bool:
+        """The code of the copy as it was before a release that failed: TaDaMoo's own changes since `old` taken back (new commits), or, with `all_of_it` or when that cannot be
+        done, the files of `old`. True when only its own changes were taken back."""
+        if not old:
+            return False
+        since = selfgit.git(self.copy.path, "rev-list", f"{old}..HEAD", check=False).split()
+        mine = [] if all_of_it else [c["id"] for c in self.copy.changes() if any(s.startswith(c["commit"]) for s in since)]
+        if mine and all(self._took_back(m) for m in mine):
+            self.say("  taken back from the copy: " + ", ".join(mine))
+            return True
+        self.copy.use(old)
+        self.say(f"  the copy's files are those of the last release ({old})")
+        return False
+
+    def _took_back(self, mod: str) -> bool:
+        if self.copy.revert(mod)["state"] != "reverted":
+            return False
+        self.reverted.append(mod)
+        return True
+
+    def _back_and_tried(self, old: str) -> None:
+        """The program in use was never stopped: the copy it starts from is put right, and tried again when master's commits stay in it."""
+        if self._put_back(old):
+            try:
+                self.probe()
+            except Failed:
+                self._put_back(old, all_of_it=True)
+
+    def install(self, comps: List[str], old: str = "") -> None:
         root = self.copy.path
         stage, bin_, prev = root / "build-win" / "stage", root / "bin", root / "bin.prev"
         engine = "engine" in comps
@@ -322,7 +355,13 @@ class LocalRelease:
         if engine and prev.exists():
             for f in prev.glob("*.exe"):
                 shutil.copy2(f, bin_ / f.name)
+        own = self._put_back(old)
         self._supervisor("start")
+        if own and not self._wait_health(True):                    # the fault was not in TaDaMoo's own change
+            self._supervisor("stop")
+            self._wait_health(False)
+            self._put_back(old, all_of_it=True)
+            self._supervisor("start")
         raise Failed("the new version did not start: the old one is back" if self._wait_health(True) else "the new version did not start and the old one does not either: look at the log")
 
     def _helper(self) -> None:
@@ -384,6 +423,19 @@ class LocalRelease:
 
     # ---- the whole
     def run(self, paths: List[str] = (), message: str = "", skip_tests: bool = False, move_apps: bool = False) -> Dict[str, Any]:
+        """The whole release; how it ended is written for the server that is (or comes back) up."""
+        end: Dict[str, Any] = {"state": "failed", "reason": "it was interrupted"}
+        try:
+            done = self._run(paths, message, skip_tests, move_apps)
+            end = {"state": "done", "commit": done["head"]}
+            return done
+        except (Failed, selfgit.GitError) as exc:
+            end = {"state": "failed", "reason": str(exc)[:500], "reverted": self.reverted}
+            raise
+        finally:
+            write_whole(self.self_dir / RESULT, json.dumps({**end, "at": time.time()}, ensure_ascii=False))
+
+    def _run(self, paths: List[str], message: str, skip_tests: bool, move_apps: bool) -> Dict[str, Any]:
         paths = list(paths)
         if self.health(self.port) and (self.health(self.port) or {}).get("loading"):
             raise Failed("a model is being loaded: the release waits until it is done")
@@ -402,9 +454,13 @@ class LocalRelease:
         for r in REPORTED:
             if r in comps:
                 self.say(f"note: {r} changed; it is not rebuilt here ({'needs an administrator' if r == 'supervisor' else 'installed apart'})")
-        self.build(build, skip_tests)
-        self.probe()
-        self.install(build)
+        try:
+            self.build(build, skip_tests)
+            self.probe()
+        except Failed:
+            self._back_and_tried(old)
+            raise
+        self.install(build, old)
         self.swap_apps(build, move_apps)
         head = self.copy.head()
         self._remember(head, sorted(comps))
