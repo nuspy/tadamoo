@@ -3704,22 +3704,18 @@
   {
    "id": "rm178",
    "num": 178,
-   "group": "todo",
-   "status": "none",
+   "group": "done",
+   "status": "done",
    "branch": "",
    "title": "Outbox: da abbozzo a casella vera",
-   "summary": "30 dicembre. L'outbox (messaggi che TaDaMoo lascia per Buddy o per altri agenti) funziona per un lettore che chiede ogni tanto, ma è un abbozzo. Problemi elencati in `docs/outbox.md`.",
-   "solved": [],
-   "decisions": [
-    "Destinatario per ogni messaggio e chiavi che vedono solo i propri.",
-    "Pulizia dei messaggi letti, e come si chiede «solo i nuovi» o «al massimo N».",
-    "Se `count` senza chiave resta anche sul listener del telefono."
+   "summary": "Fatto il 31 dicembre nella Fase 1. L'Outbox è una casella vera: un archivio al posto del file unico, un destinatario per ogni messaggio, ogni agente vede solo i propri, si sa chi ha letto cosa. Il modello la conosce e ha due strumenti (lasciare, leggere); un agente che si collega riceve subito una spiegazione breve con gli esempi. C'è una pagina in Impostazioni > Rete, vista in un browser vero su telefono e desktop, nelle due lingue.",
+   "solved": [
+    "Un file danneggiato non fa più perdere i messaggi.",
+    "Destinatari, letti e non letti, risposte legate al messaggio.",
+    "Pagina, strumenti e guida per gli agenti, con i test."
    ],
-   "risks": [
-    "Un file danneggiato oggi fa perdere tutti i messaggi senza dirlo.",
-    "Ogni deposito riscrive il file intero: con migliaia di messaggi diventa lento.",
-    "Nessun test e nessuna pagina: oggi i messaggi esistono solo se li scrive qualcuno a mano."
-   ]
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm179",
@@ -3948,7 +3944,7 @@
    "status": "done",
    "branch": "",
    "title": "Revisione di Outbox e di A2A",
-   "summary": "30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`. 31 dicembre notte, revisione fatta. Corretto senza decisioni: un file danneggiato (Outbox e chiavi A2A) non si perde più ma viene tenuto come `.damaged-ORA` e il log lo dice (prima l'Outbox perdeva ogni messaggio in silenzio); le chiavi A2A si scrivono intere (file temporaneo + sostituzione); il deposito taglia testo e mittente anche se chiamato da altro codice; test dell'Outbox che mancavano (`tests/test_outbox.py`, 11). Restano scelte tue: destinatario per messaggio e chiavi che vedono solo i propri; pulizia dei messaggi letti e «solo i nuovi / al massimo N»; `count` senza chiave anche sul telefono; uno strumento dell'agente per lasciare un messaggio e una pagina che li mostri; l'A2A che non perde i task al riavvio (il disegno MUSE ha sei domande per te).",
+   "summary": "30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`. 31 dicembre notte, revisione fatta. Corretto senza decisioni: un file danneggiato (Outbox e chiavi A2A) non si perde più ma viene tenuto come `.damaged-ORA` e il log lo dice (prima l'Outbox perdeva ogni messaggio in silenzio); le chiavi A2A si scrivono intere (file temporaneo + sostituzione); il deposito taglia testo e mittente anche se chiamato da altro codice; test dell'Outbox che mancavano (`tests/test_outbox.py`, 11). Restano scelte tue: destinatario per messaggio e chiavi che vedono solo i propri; pulizia dei messaggi letti e «solo i nuovi / al massimo N»; `count` senza chiave anche sul telefono; uno strumento dell'agente per lasciare un messaggio e una pagina che li mostri; l'A2A che non perde i task al riavvio (il disegno MUSE ha sei domande per te). Aggiornamento del 31 dicembre: le scelte rimaste sono state realizzate nella Fase 1 (rm178 e rm194).",
    "solved": [],
    "decisions": [
     "Outbox: destinatario e chiavi per proprietario, pulizia, parametri di lettura, `count` senza chiave, strumento dell'agente e pagina (rm178).",
@@ -3986,6 +3982,26 @@
    "decisions": [],
    "risks": [
     "Non visto sulla pagina nel browser: il testo passa dalla stessa riga degli altri avvisi della memoria (`rsv-warn`)."
+   ]
+  },
+  {
+   "id": "rm194",
+   "num": 194,
+   "group": "todo",
+   "status": "run",
+   "branch": "",
+   "title": "Fase 1: chiudere la distanza fra ciò che ti aspetti e ciò che c'è",
+   "summary": "31 dicembre, piano approvato (`docs/programme/phase1-plan.md`), undici lavori. Fatti: cancellare vuol dire cancellare; A2A che non perde i task al riavvio; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con riavvio e ritorno indietro; lezioni contate; controllo di fine lavoro che legge i risultati (sui 38 casi di prova nessun errore, prima 10 su 38); ogni chiamata al modello ha un nome nei consumi; file di stato scritti interi. In corso: il giro completo dei test e l'installazione.",
+   "solved": [
+    "La sessione tecnica rifiutava dal 30 novembre ogni chiamata senza lunghezza dichiarata: controllo di fine lavoro e note non partivano.",
+    "Lo script di avvio impiegava 49 secondi, ora 4."
+   ],
+   "decisions": [
+    "Le 218 conversazioni vecchie, non più in elenco ma ancora ricercabili: lasciate come sono finché non decidi.",
+    "Gli scambi a voce con risposta diretta non restano salvati: li vuoi nel diario e nella ricerca?"
+   ],
+   "risks": [
+    "Le telefonate vere non sono state provate: 22 su 30 di quelle di metà dicembre finirono senza conversazione."
    ]
   }
  ]

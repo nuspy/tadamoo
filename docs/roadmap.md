@@ -6,12 +6,12 @@ _Aggiornato il 31/12/2026 07:19. Generato da `docs/roadmap.json`: non si modific
 
 | Stato | Nodi |
 |---|---|
-| fatto | 131 |
-| in corso | 5 |
+| fatto | 132 |
+| in corso | 6 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 18 |
+| non iniziato | 17 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2157,6 +2157,16 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 - Una sola macchina e due testi di 400 token, tre ripetizioni ciascuno; la velocità dipende molto da quanto il testo è ripetitivo.
 
+### 178. Outbox: da abbozzo a casella vera (fatto)
+
+Fatto il 31 dicembre nella Fase 1. L'Outbox è una casella vera: un archivio al posto del file unico, un destinatario per ogni messaggio, ogni agente vede solo i propri, si sa chi ha letto cosa. Il modello la conosce e ha due strumenti (lasciare, leggere); un agente che si collega riceve subito una spiegazione breve con gli esempi. C'è una pagina in Impostazioni > Rete, vista in un browser vero su telefono e desktop, nelle due lingue.
+
+**Fatto e problemi risolti**
+
+- Un file danneggiato non fa più perdere i messaggi.
+- Destinatari, letti e non letti, risposte legate al messaggio.
+- Pagina, strumenti e guida per gli agenti, con i test.
+
 ### 179. Sessione tecnica: misure sul motore vero e confronto con una sessione che scorre (fatto)
 
 30 dicembre. Su Qwen4 con lo slot laterale acceso: le chiamate isolate leggono ognuna il proprio prompt (riuso zero, circa 100-160 ms per 800-1400 token); una sessione che scorre riusa tutta la storia ma legge gli stessi token nuovi, quindi non risparmia nulla; riempito lo slot (31.744) il motore non fa scorrere niente e manda la chiamata a uno slot normale.
@@ -2275,7 +2285,7 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 ### 191. Revisione di Outbox e di A2A (fatto)
 
-30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`. 31 dicembre notte, revisione fatta. Corretto senza decisioni: un file danneggiato (Outbox e chiavi A2A) non si perde più ma viene tenuto come `.damaged-ORA` e il log lo dice (prima l'Outbox perdeva ogni messaggio in silenzio); le chiavi A2A si scrivono intere (file temporaneo + sostituzione); il deposito taglia testo e mittente anche se chiamato da altro codice; test dell'Outbox che mancavano (`tests/test_outbox.py`, 11). Restano scelte tue: destinatario per messaggio e chiavi che vedono solo i propri; pulizia dei messaggi letti e «solo i nuovi / al massimo N»; `count` senza chiave anche sul telefono; uno strumento dell'agente per lasciare un messaggio e una pagina che li mostri; l'A2A che non perde i task al riavvio (il disegno MUSE ha sei domande per te).
+30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`. 31 dicembre notte, revisione fatta. Corretto senza decisioni: un file danneggiato (Outbox e chiavi A2A) non si perde più ma viene tenuto come `.damaged-ORA` e il log lo dice (prima l'Outbox perdeva ogni messaggio in silenzio); le chiavi A2A si scrivono intere (file temporaneo + sostituzione); il deposito taglia testo e mittente anche se chiamato da altro codice; test dell'Outbox che mancavano (`tests/test_outbox.py`, 11). Restano scelte tue: destinatario per messaggio e chiavi che vedono solo i propri; pulizia dei messaggi letti e «solo i nuovi / al massimo N»; `count` senza chiave anche sul telefono; uno strumento dell'agente per lasciare un messaggio e una pagina che li mostri; l'A2A che non perde i task al riavvio (il disegno MUSE ha sei domande per te). Aggiornamento del 31 dicembre: le scelte rimaste sono state realizzate nella Fase 1 (rm178 e rm194).
 
 **Decisioni e punti aperti**
 
@@ -2919,22 +2929,6 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - La GPU è occupata da Qwen4 (28,7 GB) e dalla voce: serve il tuo ok a scaricarli, e li ricarico prima delle 9:00 per il KDP.
 - Il pacchetto Ora passa da MXFP8 (28,5 GiB): qualità fedele al GGUF, dimensione e velocità no.
 
-### 178. Outbox: da abbozzo a casella vera (non iniziato)
-
-30 dicembre. L'outbox (messaggi che TaDaMoo lascia per Buddy o per altri agenti) funziona per un lettore che chiede ogni tanto, ma è un abbozzo. Problemi elencati in `docs/outbox.md`.
-
-**Decisioni e punti aperti**
-
-- Destinatario per ogni messaggio e chiavi che vedono solo i propri.
-- Pulizia dei messaggi letti, e come si chiede «solo i nuovi» o «al massimo N».
-- Se `count` senza chiave resta anche sul listener del telefono.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Un file danneggiato oggi fa perdere tutti i messaggi senza dirlo.
-- Ogni deposito riscrive il file intero: con migliaia di messaggi diventa lento.
-- Nessun test e nessuna pagina: oggi i messaggi esistono solo se li scrive qualcuno a mano.
-
 ### 181. Tutti i modelli solo in formato basalt: conversione, profili e pulizia (non iniziato)
 
 30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito. 30 dicembre, tua risposta: l'inventario dell'ambito lo preparo io; le cancellazioni aspettano la fine di tutti i task. Si comincia dagli embedding del RAG, caricati direttamente da Basalt invece che da LM Studio. 31 dicembre, INVENTARIO dell'ambito (letto dai dischi E: e D:, nessun file toccato; il NAS non è stato scansionato). Modelli di testo che non sono ancora in formato .basalt: i sette modelli «decisionali» in `E:\Modelli\decision` (granite 4.0-h 1B, Qwen3.5 0.8B, Qwen3 0.6B, LFM2 700M, LFM2.5 350M, SmolLM2 360M, Gemma 3 270M: circa 9,3 GB, safetensors, eseguiti da `tadamoo/decision/worker.py` in un ambiente Python a parte, non dal motore). Fuori dall'ambito dei modelli di testo ma non in .basalt: gli embedding e i reranker del RAG in `E:\Modelli\basalt\rag\embedding` (Qwen3-Embedding 4B e 0,6B, Qwen3-Reranker 4B e 0,6B: 17,3 GB), il riconoscimento vocale (Whisper large-v3, MMS ungherese, XLS-R: circa 13,4 GB), il TTS ungherese e il verificatore di voce WavLM. Un solo GGUF: `E:\Modelli\basalt\v2\ista-gsq-rco\mmproj-Qwen3.8-Flash-Next-BF16.gguf` (0,8 GB), il proiettore della visione, non un modello di testo. Pacchi .basalt già a posto: Hy-MT3, Muse (2), Nemotron (3), Qwen (3). Da cancellare alla fine (registro dei download): i sorgenti Meta di Muse in `E:\Modelli\originals` (17 + 1,8 GB), il pacco originale convertito (18 GB, tenuto finché serve il test dei bit del drafter) e in `D:\Modelli\muse` il pacco «Ora 3.1bpw via MXFP8» (28,5 GB: è l'esatto caso che la regola del formato dell'originale vieta), con `meta-assistant`, `meta-bf16-small`, `ref`, `uncensored`, `work`, `results`. Per il RAG in Basalt: i modelli ci sono già su disco e passano da un processo Python con torch, non da LM Studio.
@@ -2992,6 +2986,24 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
+
+### 194. Fase 1: chiudere la distanza fra ciò che ti aspetti e ciò che c'è (in corso)
+
+31 dicembre, piano approvato (`docs/programme/phase1-plan.md`), undici lavori. Fatti: cancellare vuol dire cancellare; A2A che non perde i task al riavvio; Outbox; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con riavvio e ritorno indietro; lezioni contate; controllo di fine lavoro che legge i risultati (sui 38 casi di prova nessun errore, prima 10 su 38); ogni chiamata al modello ha un nome nei consumi; file di stato scritti interi. In corso: il giro completo dei test e l'installazione.
+
+**Fatto e problemi risolti**
+
+- La sessione tecnica rifiutava dal 30 novembre ogni chiamata senza lunghezza dichiarata: controllo di fine lavoro e note non partivano.
+- Lo script di avvio impiegava 49 secondi, ora 4.
+
+**Decisioni e punti aperti**
+
+- Le 218 conversazioni vecchie, non più in elenco ma ancora ricercabili: lasciate come sono finché non decidi.
+- Gli scambi a voce con risposta diretta non restano salvati: li vuoi nel diario e nella ricerca?
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Le telefonate vere non sono state provate: 22 su 30 di quelle di metà dicembre finirono senza conversazione.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

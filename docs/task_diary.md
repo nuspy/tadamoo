@@ -2,6 +2,15 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- IN CORSO (31/12, rm194): Fase 1 del programma in tre fasi, piano approvato da te. Restano il giro completo dei test e l'installazione nella TaDaMoo accesa.
+- FATTO (31/12, rm194): cancellare una conversazione la toglie anche dalla ricerca; i task A2A non si perdono al riavvio; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con un riavvio e, se non parte, torna la versione di prima; lezioni contate; ogni chiamata al modello ha un nome nei consumi.
+- FATTO (31/12, rm194): il controllo di fine lavoro ora legge i risultati. Su 38 casi di prova con il modello vero: nessun errore, due volte; prima sbagliava 10 volte.
+- CORRETTO (31/12, rm194): dal 30 novembre la sessione tecnica rifiutava ogni chiamata senza lunghezza dichiarata, quindi il controllo di fine lavoro e le note non partivano.
+- CORRETTO (31/12, rm194): lo script di avvio impiegava 49 secondi perché interrogava Windows una volta per ogni porta aperta; ora 4.
+- FATTO (31/12, rm178): l'Outbox è una casella vera, con destinatari, pagina, strumenti per il modello e guida per gli agenti che si collegano.
+- DA DECIDERE (31/12, rm194): 218 conversazioni vecchie non sono più in elenco ma si trovano ancora con la ricerca. Le ho lasciate.
+- DA DECIDERE (31/12, rm194): gli scambi a voce con risposta diretta non restano salvati, quindi non entrano nel diario né nella ricerca. Li vuoi?
+
 - DA DECIDERE (31/12, rm183): altri convertitori sul lettore dei blocchi. I checkpoint BF16 non hanno un formato da conservare, Qwen4 lo conserva già; per GPTQ/AWQ/MLX a 4 bit mancano un checkpoint di prova per modello e, in ogni motore diverso da Muse, la lettura dei blocchi Q4_1 nelle matrici dense. Serve da te il primo modello con un checkpoint di questo tipo.
 
 - FATTO (31/12 mattina, rm183): su Muse le finestre di decode da 8 righe in su usano MMQ. Con `--spec 8` da 141 a 166 tok/s, con `--spec 16` da 94 a 205 (misura rifatta a CPU libera); con `--spec 4` (5 righe) resta il percorso di prima perché MMQ lì era più lento.
