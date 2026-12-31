@@ -2,6 +2,10 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (31/12, rm181): inventario dell'ambito. Non in formato .basalt: i sette modelli decisionali (9,3 GB), gli embedding e i reranker del RAG (17,3 GB), voce e riconoscimento vocale. Nessun modello di testo grande resta fuori. Da cancellare alla fine: i sorgenti di Muse, il pacco Ora via MXFP8 su D: (28,5 GB) e i file di lavoro.
+- VERIFICATO (31/12, rm188): il RAG non usa LM Studio ma un processo Python con torch (Qwen3-Embedding-4B e Qwen3-Reranker-4B). Il motore non ha un percorso per gli embedding. Per portarli dentro Basalt serve una nuova architettura e una rotta: aspetto la tua risposta se farlo.
+- FATTO (31/12, rm187): la misura del Loader prova le finestre del drafter del modello (MTP 5/7/8, DFlash 2 4/8/16); il piano conta la memoria del drafter DFlash 2 (misurata su Muse: pesi più 176 MiB fissi e 11 MiB per posizione, uguale a 131072 e 262144 di contesto); `--spec` accetta fino a 16.
+
 - FATTO (31/12, rm190): i rossi dei test chiusi. sdsa fp8: la causa non erano i pesi P ma la precisione della query e4m3 con punteggi grandi (verificato variando i dati); kernel invariato, limite del test portato a 4e-2. Console: test dei log riscritto sul nostro app.js. Metadati modelli: test legge README.technical.md, DeepSeek al pack 1214. Android: testo del test allineato. Colonne dei Connettori: il nome del blocco ignora il conteggio «(N)».
 - FATTO (31/12): nel registro delle capacità sono scritte `a2a` e `outbox`. In coda la revisione di entrambi (rm191).
 

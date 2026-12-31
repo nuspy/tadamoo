@@ -270,12 +270,14 @@
     for (const k of target.children) { cls(k, "ct-brk", first.has(k)); cls(k, "ct-same", !first.has(k)); }
   }
 
-  // the person uses a container: from now on its layout is the one they see
+  // the person uses a container, or a control of its page: from now on its layout is the one they see (a filter that redraws a list is not inside the list)
   for (const what of ["pointerdown", "keydown", "change"]) document.addEventListener(what, e => {
     for (let b = e.target && e.target.closest && e.target.closest("[data-ct-layout]"); b; b = b.parentElement && b.parentElement.closest("[data-ct-layout]")) {
       const l = layouts.get(b.dataset.ctLayout);
       if (l) l.touched = true;
     }
+    const view = e.target && e.target.closest && e.target.closest(".view");
+    if (view && view.id) for (const [key, l] of layouts) if (key.startsWith(view.id + "|")) l.touched = true;
   }, true);
 
   // every long list of a part of the page scrolls in its own box

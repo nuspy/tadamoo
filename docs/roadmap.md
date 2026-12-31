@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 31/12/2026 00:57. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 31/12/2026 01:14. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 125 |
+| fatto | 126 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 21 |
+| non iniziato | 20 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2210,6 +2210,10 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Qualità non misurata (PPL/KLD contro Q8_0) e nessuna prova servita: non c'è il file di Mistral 5 su questo PC.
 - Il test `mistral5_sdsa_parity` ha il caso fp8 a 8 teste a 3,07e-2 contro il suo limite di 3e-2: percorso che non ho toccato, non ho verificato se falliva già prima.
 
+### 187. `--spec` scelto dalla calibrazione del Loader per ogni modello (fatto)
+
+30 dicembre, tua risposta: la calibrazione del Loader sceglie `--spec` per modello (su Muse 16 batte 8 di circa il 27%, su Qwen4 il migliore è 7). 31 dicembre, fatto: la misura del wizard prova le finestre del drafter del modello (loader.spec_windows: MTP 5/7/8, DFlash 2 4/8/16), il piano conta la memoria del drafter DFlash 2 (misurata su Muse con il motore vero: 2044 MiB a spec 8 e 2130 a spec 16, uguali a 131072 e 262144 di contesto), il limite di `--spec` è 16, test aggiornati.
+
 ### 189. Tasto di copia della chat: pagine fuori da localhost e Android (fatto)
 
 30 dicembre, tua segnalazione. Sul PC, nella chat dell'agente su localhost, il tasto copia funziona (provato con un clic vero, anche su una risposta da 470.000 caratteri). Mancava nella chat semplice: usava solo `navigator.clipboard`, che non esiste quando la pagina è aperta con un indirizzo di rete in http (il browser del telefono via Tailscale, un PC remoto) e dava «Copy failed». Ora c'è una sola funzione `copyText` (in `chat.js`) con l'alternativa della casella di testo nascosta, usata anche dalla chat dell'agente. Android: il tasto non gestiva gli errori, quindi se il telefono rifiutava il testo non succedeva nulla e non si vedeva niente; ora dice «Non sono riuscito a copiare (N caratteri): motivo».
@@ -2872,7 +2876,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 181. Tutti i modelli solo in formato basalt: conversione, profili e pulizia (non iniziato)
 
-30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito. 30 dicembre, tua risposta: l'inventario dell'ambito lo preparo io; le cancellazioni aspettano la fine di tutti i task. Si comincia dagli embedding del RAG, caricati direttamente da Basalt invece che da LM Studio.
+30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito. 30 dicembre, tua risposta: l'inventario dell'ambito lo preparo io; le cancellazioni aspettano la fine di tutti i task. Si comincia dagli embedding del RAG, caricati direttamente da Basalt invece che da LM Studio. 31 dicembre, INVENTARIO dell'ambito (letto dai dischi E: e D:, nessun file toccato; il NAS non è stato scansionato). Modelli di testo che non sono ancora in formato .basalt: i sette modelli «decisionali» in `E:\Modelli\decision` (granite 4.0-h 1B, Qwen3.5 0.8B, Qwen3 0.6B, LFM2 700M, LFM2.5 350M, SmolLM2 360M, Gemma 3 270M: circa 9,3 GB, safetensors, eseguiti da `tadamoo/decision/worker.py` in un ambiente Python a parte, non dal motore). Fuori dall'ambito dei modelli di testo ma non in .basalt: gli embedding e i reranker del RAG in `E:\Modelli\basalt\rag\embedding` (Qwen3-Embedding 4B e 0,6B, Qwen3-Reranker 4B e 0,6B: 17,3 GB), il riconoscimento vocale (Whisper large-v3, MMS ungherese, XLS-R: circa 13,4 GB), il TTS ungherese e il verificatore di voce WavLM. Un solo GGUF: `E:\Modelli\basalt\v2\ista-gsq-rco\mmproj-Qwen3.8-Flash-Next-BF16.gguf` (0,8 GB), il proiettore della visione, non un modello di testo. Pacchi .basalt già a posto: Hy-MT3, Muse (2), Nemotron (3), Qwen (3). Da cancellare alla fine (registro dei download): i sorgenti Meta di Muse in `E:\Modelli\originals` (17 + 1,8 GB), il pacco originale convertito (18 GB, tenuto finché serve il test dei bit del drafter) e in `D:\Modelli\muse` il pacco «Ora 3.1bpw via MXFP8» (28,5 GB: è l'esatto caso che la regola del formato dell'originale vieta), con `meta-assistant`, `meta-bf16-small`, `ref`, `uncensored`, `work`, `results`. Per il RAG in Basalt: i modelli ci sono già su disco e passano da un processo Python con torch, non da LM Studio.
 
 **Decisioni e punti aperti**
 
@@ -2921,13 +2925,9 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione.
 
-### 187. `--spec` scelto dalla calibrazione del Loader per ogni modello (non iniziato)
-
-30 dicembre, tua risposta: la calibrazione del Loader sceglie `--spec` per modello (su Muse 16 batte 8 di circa il 27%, su Qwen4 il migliore è 7).
-
 ### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (non iniziato)
 
-30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181.
+30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181. 31 dicembre, VERIFICA: il RAG non usa LM Studio. Gli embedding (Qwen3-Embedding-4B) e il reranker (Qwen3-Reranker-4B), in bf16, girano in un processo Python con torch (`tadamoo/rag/embed_worker.py`, ambiente `docling-gpu`) che prende la GPU in prestito dal broker; senza GPU gira su CPU e lentamente. Il motore Basalt non ha un percorso per gli embedding: nessuna rotta `/v1/embeddings`, nessuna pooling dell'ultimo token, nessuna architettura Qwen3 denso semplice. Portare embedding e reranker dentro Basalt vuol dire: una nuova architettura di motore (Qwen3 denso, 36 strati, attenzione GQA) con pooling dell'ultimo token e il punteggio sì/no del reranker, una rotta `/v1/embeddings` e il collegamento nel RAG al posto del processo Python; più i test di parità contro il modello di riferimento. La domanda a te è se lo vuoi.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
