@@ -185,6 +185,7 @@ class RunningServer(Isolated):
                 if self.server.poll() is not None:            # a server that has exited will never answer
                     break
                 time.sleep(0.1)
+        self.assertIsNone(self.server.poll(), f"the stand-in server ended: is something else on port {PORT}?")
 
     def tearDown(self):
         subprocess.run(["taskkill", "/PID", str(self.server.pid), "/T", "/F"], capture_output=True)
