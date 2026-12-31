@@ -681,6 +681,13 @@ def main():
         ap.error("--dmtp takes --into and --undo-dir")
     if a.dfly and (not a.gguf or a.verify or a.checkpoint):
         ap.error("--dfly takes --into and --undo-dir, or a Hy4 BF16 GGUF")
+    if a.verify and a.gguf and a.checkpoint and Path(a.checkpoint).is_dir() and checkpoint_model_type(Path(a.checkpoint)) == "muse_glimmer":
+        import gguf_museglimmer as MGG
+        try:
+            ok = MGG.verify(a.verify, a.gguf[0], a.checkpoint, a.workers)
+        except S.ConvertError as e:
+            die(str(e))
+        sys.exit(0 if ok else 1)
     if a.verify and a.checkpoint and not a.gguf:   # a pack built from Mistral's or Meta's release: repeat its conversion
         glimmer = checkpoint_model_type(Path(a.checkpoint)) == "muse_glimmer"
         if a.out or a.sections_from or a.dspark or a.dflash2 or (a.drafter and not glimmer):
@@ -733,6 +740,12 @@ def main():
             ap.error("a DeepSeek-V4.1 --checkpoint takes only --out, --name, --stream-shards, --workers and --force")
         import checkpoint_deepseek41 as D
         D.build(a, Job, source_record)
+        return
+    if a.gguf and a.checkpoint and Path(a.checkpoint).is_dir() and checkpoint_model_type(Path(a.checkpoint)) == "muse_glimmer":
+        if a.sections_from or a.mmproj or a.mtp_source or a.draft_vocab or a.dry_run or a.dflash2 or a.head:
+            ap.error("a Muse Glimmer --gguf with --checkpoint takes only --out, --drafter, --vision-from, --requant, --name, --workers and --force")
+        import gguf_museglimmer as MGG
+        MGG.build(a, Job, fingerprint, die)
         return
     if a.sections_from and a.checkpoint:
         if a.gguf or a.mmproj or a.mtp_source or a.draft_vocab or a.dry_run or a.dflash2:

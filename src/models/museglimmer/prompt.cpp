@@ -14,6 +14,7 @@
 #include "basalt/kernels/pdl.hpp"
 #include "basalt/kernels/window_gemm.hpp"
 #include "basalt/prefill/fp4_dense.hpp"
+#include "basalt/prefill/moe_mmq.hpp"
 #include "basalt/prefill/moe_mxfp8.hpp"
 #include "models/museglimmer/model.hpp"
 #include "models/museglimmer/places.hpp"
@@ -52,7 +53,7 @@ struct PromptPath::Carve {
 };
 
 void PromptPath::layout(Carve& c, const Geometry& g, bool drafter, bool has_stq, int64_t stage_cells, bool mx8,
-                        size_t min_stage_bytes, bool split) {
+                        size_t min_stage_bytes, bool split, bool kq) {
     const size_t C = kChunk, E = (size_t) g.n_embd, qd = (size_t) g.n_head * g.hd, kd = (size_t) g.n_kv * g.hd, F = (size_t) g.n_ff;
     const bool use_draft = drafter && g.draft.layers > 0;
     io_ = c.take<int32_t>(2 * C);
@@ -73,7 +74,15 @@ void PromptPath::layout(Carve& c, const Geometry& g, bool drafter, bool has_stq,
     const size_t attn_pool_bytes = c.at - qp_at;
     ad_z_ = g.adapter_rank > 0 ? c.take<float>(bk::adapter::scratch_floats(bk::adapter::kMaxDests, (int64_t) C, g.adapter_rank)) : nullptr;
     a4_ = a4d_ = mxa_ = mxh_ = nullptr, gs_ = gsd_ = nullptr, h16_ = nullptr, plan_ = nullptr;
-    if (mx8) {
+    kq_xq_ = nullptr, kq_g_ = kq_u_ = nullptr, kq_ids_ = nullptr;
+    if (kq) {   // the rows quantized for MMQ, the MLP's gate and up rows; the bounds and the identity table outlive a picture's borrowing
+        kq_xq_ = c.take<uint8_t>(prefill::mmq::q8_bytes((int64_t) C, (int64_t) std::max({E, qd, F})));
+        kq_g_ = c.take<float>(C * F);
+        kq_u_ = c.take<float>(C * F);
+        plan_ = c.take<int32_t>(4);
+        kq_ids_ = c.take<int32_t>(C + 512);
+        plan_rows_ = 0;
+    } else if (mx8) {
         mxa_ = c.take<uint8_t>(mx::act_bytes((int64_t) C, (int64_t) std::max(E, qd)));
         mxh_ = c.take<uint8_t>(mx::act_bytes((int64_t) C, (int64_t) F));
         h16_ = c.take<uint16_t>(C * F);
@@ -126,10 +135,10 @@ void PromptPath::layout(Carve& c, const Geometry& g, bool drafter, bool has_stq,
 }
 
 uint64_t PromptPath::bytes(const Geometry& g, bool drafter, bool has_stq, int64_t stage_cells, bool mx8,
-                           size_t min_stage_bytes, bool split) {
+                           size_t min_stage_bytes, bool split, bool kq) {
     PromptPath p;
     Carve c;
-    p.layout(c, g, drafter, has_stq, stage_cells, mx8, min_stage_bytes, split);
+    p.layout(c, g, drafter, has_stq, stage_cells, mx8, min_stage_bytes, split, kq);
     return c.at;
 }
 
@@ -206,6 +215,29 @@ bool PromptPath::init(const MuseGlimmerModel& m, std::string& err) {
         cublasSetMathMode(h, CUBLAS_DEFAULT_MATH);
         cublasSetPointerMode(h, CUBLAS_POINTER_MODE_DEVICE);   // the matrices' tensor scales are on the device
     }
+    if (m.pack().kq) {
+        // every (type, rows) MMQ will run, readied once here; one that has no tile on this card is refused by name
+        std::vector<std::pair<int, int64_t>> tiles;
+        const auto want = [&](const Mat& w, const char* what, int l) {
+            if (std::find(tiles.begin(), tiles.end(), std::make_pair(w.type, w.rows)) != tiles.end()) return true;
+            if (!prefill::mmq::fits(w.type, w.rows)) {
+                err = std::string("layer ") + std::to_string(l) + "'s " + what + ": MMQ has no tile for ggml type " + std::to_string(w.type) +
+                      " with " + std::to_string(w.rows) + " rows on this card";
+                return false;
+            }
+            tiles.emplace_back(w.type, w.rows);
+            return true;
+        };
+        for (int l = 0; l < m.geo().n_layers; ++l) {
+            const LayerWeights& w = m.layer(l);
+            if (!want(w.attn_q, "attn_q", l) || !want(w.attn_gate, "attn_gate", l) || !want(w.attn_k, "attn_k", l) ||
+                !want(w.attn_v, "attn_v", l) || !want(w.o, "attn_output", l) || !want(w.gate, "ffn_gate", l) ||
+                !want(w.up, "ffn_up", l) || !want(w.down, "ffn_down", l))
+                return false;
+        }
+        for (const auto& [type, rows] : tiles) prefill::mmq::load(type, rows);
+        kq_ctx_ = std::make_unique<prefill::mmq::Context>();
+    }
     return unpark(err);
 }
 
@@ -266,7 +298,7 @@ void PromptPath::free_base() {
 bool PromptPath::unpark(std::string& err) {
     if (base_) return true;
     const bool use_draft = m_->has_drafter();
-    const bool has_stq = m_->pack().has_stq, mx8 = m_->pack().mx8;
+    const bool has_stq = m_->pack().has_stq, mx8 = m_->pack().mx8, kq = m_->pack().kq;
     Carve c;
     const int64_t cells = m_->kv_host_vmm() ? m_->context() : 0;
     const size_t min_stage_bytes =
@@ -274,7 +306,7 @@ bool PromptPath::unpark(std::string& err) {
             ? host_vmm_alias_bytes(m_->geo(), m_->context(), m_->kv_type())
             : 0;
     const bool split = m_->cut().split();
-    layout(c, m_->geo(), use_draft, has_stq, cells, mx8, min_stage_bytes, split);
+    layout(c, m_->geo(), use_draft, has_stq, cells, mx8, min_stage_bytes, split, kq);
     const cudaError_t rc = cudaMalloc(&base_, c.at);
     if (rc != cudaSuccess) {
         cudaGetLastError();
@@ -293,9 +325,13 @@ bool PromptPath::unpark(std::string& err) {
         }
     }
     c = Carve{static_cast<uint8_t*>(base_)};
-    layout(c, m_->geo(), use_draft, has_stq, cells, mx8, min_stage_bytes, split);
+    layout(c, m_->geo(), use_draft, has_stq, cells, mx8, min_stage_bytes, split, kq);
     base_bytes_ = c.at;
     if (zero_) cudaMemset(zero_, 0, sizeof(float));
+    if (kq_ids_) {
+        prefill::mmq::iota(kq_ids_, (int64_t) kChunk + 512, nullptr);
+        cudaStreamSynchronize(nullptr);
+    }
     return true;
 }
 
@@ -441,11 +477,30 @@ void PromptPath::adapted_mlp(int l, int rows, int adapter, cudaStream_t st) {
     }
 }
 
+void PromptPath::kq_product(const Mat& w, int64_t K, float* dst, int64_t ld, int rows, cudaStream_t st) {
+    namespace mmq = prefill::mmq;
+    mmq::Product p;
+    p.w = w.w;
+    p.type = w.type;
+    p.w_rows = w.rows;
+    p.w_cols = K;
+    p.expert_bytes = mmq::matrix_bytes(w.type, w.rows, K);
+    p.n = 1;
+    p.xq = kq_xq_;
+    p.bounds = plan_;
+    p.ids = kq_ids_;
+    p.total_rows = rows;
+    p.max_rows = rows;
+    p.dst = dst;
+    p.ld_dst = ld;
+    kq_ctx_->run(p, st);
+}
+
 void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* pos, const std::vector<SegKv>& caches,
                          cudaStream_t st, bool paced, int adapter, bool taps, bool kv_only) {
     const MuseGlimmerModel& m = *m_;
     const Geometry& g = m.geo();
-    const bool mx8 = m.pack().mx8;
+    const bool mx8 = m.pack().mx8, kq = m.pack().kq;
     const int E = g.n_embd;
     const int64_t qd = (int64_t) g.n_head * g.hd, kd = (int64_t) g.n_kv * g.hd, QG = 2 * qd + 2 * kd, F = g.n_ff;
     bk::PdlScope pdl(m.pack().has_stq, true);
@@ -454,18 +509,23 @@ void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* 
     float* const out = l0 == 0 && m.has_drafter() && split_ahead(m.pack(), m.cut(), true) ? mlp_ : tmp_;
     // a layer's attention input, its norm on the card of the layer before (model.cpp): the next layer's at a layer's end
     const auto attn_input = [&](int l) {
-        if (mx8 || m.layer(l).stq_qgkv.blob) stq_rms_norm_f32(x_, m.layer(l).attn_norm, g.rms_eps, rows, E, tmp_, st);
+        if (mx8 || kq || m.layer(l).stq_qgkv.blob) stq_rms_norm_f32(x_, m.layer(l).attn_norm, g.rms_eps, rows, E, tmp_, st);
         else fp4d::rms_norm_quantize(x_, m.layer(l).attn_norm, g.rms_eps, rows, E, a4_, gs_, nullptr, st);
     };
     if (l0 == 0) attn_input(0);
     // an 8-bit pack: the rows of this call as the one dense matrix of the block-scaled product, its plan written when
     // the rows change
-    if (mx8 && rows != plan_rows_) {
+    if ((mx8 || kq) && rows != plan_rows_) {
         const int32_t bounds[2] = {0, rows};
         cudaMemcpyAsync(plan_, bounds, sizeof bounds, cudaMemcpyHostToDevice, st);   // pageable: copied before the call returns
-        mx::plan_blocks(plan_, 1, plan_ + 2, st);
+        if (mx8) mx::plan_blocks(plan_, 1, plan_ + 2, st);
         plan_rows_ = rows;
     }
+    // a GGUF-typed pack: `x` (fp32 rows of K values) quantized for w's type, times w, on MMQ
+    const auto kqp = [&](const Mat& w, const float* x, int64_t K, float* dst, int64_t ld) {
+        prefill::mmq::quantize(x, nullptr, kq_xq_, w.type, K, K, rows, st);
+        kq_product(w, K, dst, ld, rows, st);
+    };
     const auto one = [&](const Mat& w, const void* act) {   // w times the MXFP8 planes of `rows` rows in `act`
         mx::Product p;
         p.base = w.w, p.w_rows = w.rows, p.w_cols = w.K, p.n = 1;
@@ -550,7 +610,12 @@ void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* 
         }
         const LayerWeights& w = m.layer(l);
         const LayerShape& s = w.sh;
-        if (mx8) {
+        if (kq) {
+            kqp(w.attn_q, tmp_, E, qg_, QG);
+            kqp(w.attn_gate, tmp_, E, qg_ + qd, QG);
+            kqp(w.attn_k, tmp_, E, qg_ + 2 * qd, QG);
+            kqp(w.attn_v, tmp_, E, qg_ + 2 * qd + kd, QG);
+        } else if (mx8) {
             mx::quantize_tokens(tmp_, rows, E, E, mxa_, st);
             mx::Product p = one(w.qgkv, mxa_);
             p.dst = qg_, p.ld_dst = QG;
@@ -608,13 +673,16 @@ void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* 
             }
             if (stage == SplitStage::Slabs || (!m.cut().split() && !stage_host && !s.window)) {
                 // The packed down input is idle until the feed-forward step.
-                a.stage_state = mx8 ? mxh_ : a4d_;
-                a.stage_state_bytes = mx8 ? mx::act_bytes(kChunk, F) : fp4d::act_bytes(kChunk, F);
+                a.stage_state = kq ? (void*) kq_xq_ : mx8 ? mxh_ : a4d_;
+                a.stage_state_bytes = kq ? prefill::mmq::q8_bytes(kChunk, std::max({(int64_t) E, qd, F}))
+                                        : mx8 ? mx::act_bytes(kChunk, F) : fp4d::act_bytes(kChunk, F);
             }
         }
         attn_prompt(a, rows, st);
         if (used_prefetch) start_prefetch(next_global(l + 1));
-        if (mx8) {
+        if (kq) {
+            kqp(w.o, att_, qd, out, E);
+        } else if (mx8) {
             mx::quantize_tokens(att_, rows, qd, qd, mxa_, st);
             mx::Product p = one(w.o, mxa_);
             p.dst = out, p.ld_dst = E;
@@ -627,9 +695,15 @@ void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* 
         }
         if (has(l, {At::O})) adapt(l, {{At::O, out}}, E, att_);
         const bool mlp_adapted = has(l, {At::MlpGate, At::MlpUp, At::Down});
-        const bool nvfp4_mlp = !mx8 && !mlp_adapted && !w.stq_gate.blob && !w.stq_up.blob && !w.stq_down.blob;
+        const bool nvfp4_mlp = !mx8 && !kq && !mlp_adapted && !w.stq_gate.blob && !w.stq_up.blob && !w.stq_down.blob;
         if (!nvfp4_mlp) add_norm(x_, out, w.post_attn, g.post_eps, rows, E, st);
-        if (mx8) {   // the SwiGLU of gate and up fused into their product, its fp16 rows rounded again for down
+        if (kq) {   // gate and up each on its own type, their SwiGLU quantized for down's
+            stq_rms_norm_f32(x_, w.ffn_norm, g.rms_eps, rows, E, tmp_, st);
+            kqp(w.gate, tmp_, E, kq_g_, F);
+            kqp(w.up, tmp_, E, kq_u_, F);
+            prefill::mmq::swiglu_clamped_quantize(kq_g_, kq_u_, kq_xq_, w.down.type, rows, F, 0.f, st, nullptr, true);
+            kq_product(w.down, F, mlp_, E, rows, st);
+        } else if (mx8) {   // the SwiGLU of gate and up fused into their product, its fp16 rows rounded again for down
             stq_rms_norm_f32(x_, w.ffn_norm, g.rms_eps, rows, E, tmp_, st);
             mx::quantize_tokens(tmp_, rows, E, E, mxa_, st);
             mx::Product gu = one(w.gate_up, mxa_);
@@ -652,9 +726,9 @@ void PromptPath::forward(int l0, int l1, int rows, int64_t pos0, const int32_t* 
         } else {
             throw std::runtime_error("museglimmer prompt: mixed STQ and NVFP4 within one layer's MLP is not supported");
         }
-        const bool next_stq = (l + 1 < g.n_layers) && (mx8 || m.layer(l + 1).stq_qgkv.blob != nullptr);
+        const bool next_stq = (l + 1 < g.n_layers) && (mx8 || kq || m.layer(l + 1).stq_qgkv.blob != nullptr);
         const bool moved = has(l, {At::Stream});
-        if (mx8 || next_stq) {
+        if (mx8 || kq || next_stq) {
             FfnEnd fe;
             fe.x = x_, fe.mlp = mlp_, fe.n_post = w.post_ffw, fe.eps_post = g.post_eps, fe.eps = g.rms_eps;
             if (next_stq) fe.next_w = m.layer(l + 1).attn_norm, fe.xn = tmp_;

@@ -154,3 +154,28 @@ two that brings the largest magnitude within E4M3's 448, each value divided by i
 - **Quality suite:** Meta's BF16 checkpoint as an 8-bit pack, over the [suite above](#quality-suite) (417 conversations,
   322,164 assistant rows, `--kv int8`, `--spec 0`, decode): mean KLD 0.0084 +- 0.0002, top-1 97.19 +- 0.07%, PPL ratio
   1.0072 +- 0.0002. The NVFP4 pack on the same rows: 0.0493 +- 0.0012, 93.09 +- 0.16%, 1.071 +- 0.002.
+
+## Packs that keep a GGUF's types
+
+A pack from a mixed K/IQ GGUF ([model file](../model-file/museglimmer.md#packs-that-keep-a-ggufs-types)) holds every text
+matrix in its GGUF type (IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K): the weights are the
+GGUF's blocks, verified byte for byte, so the pack's quality is the GGUF's.
+
+- **Embedding:** a token's row is its blocks dequantized (the iq dequantizer, exact in fp32), then the weightless norm.
+- **Decode:** a product's input rows are rounded to Q8_1 and multiplied with the matrix's blocks by `native_mmvq` (W{n}A8,
+  the block dots in integers, the sums in fp32 in one fixed order): a row's bits do not depend on the window's other
+  rows. q, gate, k and v each take their own type from one Q8_1 input; gate and up likewise, their SwiGLU rounded to Q8_1
+  for down.
+- **Prompt:** a product's input rows are rounded for MMQ (llama.cpp's int8 tensor-core products, per weight type) and
+  multiplied in one launch; the SwiGLU is rounded for down's type in one launch with an exact `expf`.
+- **Against the NVFP4 release** (Meta's, wikitext-2, 20 chunks of 512, `--kv int8`, the second half of each chunk scored
+  through decode; `tools/ppl_gate.py`, RTX 5090 at 600 W): Ora 3.1 bpw (10.0 GiB): PPL 8.662 against 7.574, mean KLD
+  0.212, top-1 83.0%; Ora 2.5 bpw (8.3 GiB): PPL 11.951, mean KLD 0.563, top-1 71.2%. These measure the GGUFs' own
+  rounding against the NVFP4 release (the BF16 model is not on this machine), not the engine's.
+- **The products** (`museglimmer_kq_products`, both packs' matrices, every type and shape): against a double sum of the
+  dequantized weights and the unrounded activation, decode and prompt both read 0.0096 to 0.0106 relative rms, the
+  rounding of the activations to Q8_1; a decode row's bits are the same whatever the window's other rows.
+- **Speed** (Ora 3.1 bpw, `--kv int8`, 400 tokens at temperature 0, 600 W): 101.5 tok/s without a drafter; `--spec 4`
+  153 (prose, 56% accepted) and 182 (code, 71%); `--spec 16` 89 and 117. Per call on the 19,968 x 6,656 IQ2_XXS matrix the
+  decode product takes 25 us at one row, 76 at eight and 185 at seventeen, where MMQ takes 41, 42 and 43: a window of
+  more than two rows would run faster on MMQ, but its bits would then depend on the window's width.

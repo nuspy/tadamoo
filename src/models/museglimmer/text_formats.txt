@@ -1,0 +1,5 @@
+# The ggml types the museglimmer engine reads in a text matrix of a pack that keeps a GGUF's own types (token_embd, output,
+# attn_q, attn_gate, attn_k, attn_v, attn_output, ffn_gate, ffn_up, ffn_down): a decode product and a prompt product each, run
+# against a double sum on a real pack's matrices (museglimmer_kq_products). tools/convert/gguf_museglimmer.py reads this file;
+# museglimmer_kq_pack_test keeps it equal to what kq::type_ok accepts.
+text: IQ1_M IQ2_XXS IQ2_XS IQ2_S IQ3_XXS IQ3_S IQ4_XS Q4_K Q5_K Q6_K

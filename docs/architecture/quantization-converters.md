@@ -14,7 +14,8 @@ the tensor and the format; it does not convert silently. A format change happens
 | Qwen4 / Flash-Next GGUF (`convert.py --gguf`) | `model_sections.py` | the GGUF tensor types are kept in the `gguf` section; `--requant-dense-q6k`, `--dense-q8-0` and `--dense-i8` change them on request |
 | BF16 checkpoints (Gemma 4, Hy-MT3, Qwen 3.5 MoE, Hy4 BF16) | `checkpoint_*.py`, `hy4flash_bf16.py` | a first quantization, so there is no source format to keep |
 | GPTQ, AWQ, MLX (`source_formats.py`) | read back to BF16, then converted | **no**: two roundings; the file says so |
-| Muse Glimmer GGUF (`gguf_to_checkpoint_museglimmer.py`) | GGUF, to BF16, to MXFP8 | **no**: the Ora 3.1 bpw GGUF is 10 GB (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) and the pack is 30.6 GB |
+| Muse Glimmer GGUF (`gguf_museglimmer.py`, `convert.py --gguf G --checkpoint META_SMALL_DIR`) | the GGUF's blocks as stored, in the types of `src/models/museglimmer/text_formats.txt` | yes: the Ora 3.1 bpw GGUF (10.0 GB: IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) is a 10.0 GiB pack with its drafter; a type outside the table stops with the tensor's name; `--requant mxfp8` is the old 8-bit pack on request. `--verify` reads every tensor back against the GGUF |
+| Muse Glimmer GGUF through BF16 (`gguf_to_checkpoint_museglimmer.py`) | GGUF, to BF16, to MXFP8 | no; superseded by the row above (`--requant mxfp8`) |
 | EXL3 (`exl3_checkpoint.py`, `stq.py`) | bank codes copied | yes |
 
 The pattern behind the failures is one: a source is read as numbers (dequantized), not as stored blocks, so the writer can
@@ -41,8 +42,10 @@ only choose a format. A converter that keeps the format has to carry the blocks 
 
 ## The gap in the engine
 
-A converter cannot keep a format the engine cannot read. For Muse Glimmer the engine reads only NVFP4, STQ_PAIR1 and MXFP8
-for the dense matrices, so keeping the IQ and K types of the Ora GGUF needs kernels in the Muse path:
+A converter cannot keep a format the engine cannot read. Muse Glimmer's engine now reads the GGUF types of its table (IQ1_M,
+IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) in every text matrix: the decode product is the shared
+`native_mmvq` on Q8_1 rows and the prompt product is MMQ, each checked against a double sum on a real pack (`museglimmer_kq_products`).
+The gap that was:
 
 - decode: a matrix-vector product per type (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K);
 - prefill: a product per type or a tile dequantization into the BF16/FP8 product Muse already runs;

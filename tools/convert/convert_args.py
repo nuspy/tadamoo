@@ -94,6 +94,8 @@ def parse_args(description):
                     help="the PLE n-gram table's rows: iq4_nl (90 B/row, what the engine calls the model's own format "
                          "and 24 GiB smaller) or q8_0 (170 B/row, the default; the FP8 source is re-rounded either way); "
                          "with --splice PACK, --checkpoint DIR and --out: PACK with its table rounded again from DIR")
+    ap.add_argument("--requant", metavar="FORMAT",
+                    help="a Muse Glimmer --gguf with --checkpoint: round every matrix to FORMAT (mxfp8) instead of keeping the GGUF's types")
     ap.add_argument("--requant-dense-q6k", metavar="PACK.basalt",
                     help="copy PACK with its Q8_0 dense projections requantized to Q6_K")
     ap.add_argument("--checkpoint", metavar="DIR",

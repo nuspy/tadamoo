@@ -128,3 +128,24 @@ A pack built from a BF16 checkpoint holds the text model as MXFP8 (type 46: per 
   conversion and compares every text tensor with it, and compares the tower and the drafter with their releases byte for
   byte. `tools/convert/test_checkpoint_museglimmer_mx8.py` converts and verifies a small synthetic checkpoint, checks
   every code against the nearest E4M3 value and shows that a changed byte is refused.
+
+## Packs that keep a GGUF's types
+
+`convert.py --gguf MODEL.gguf --checkpoint META_SMALL_DIR [--drafter DIR] [--vision-from DIR]` reads a `muse-glimmer` GGUF (a
+mixed K/IQ quantization such as Ora's) and writes every text matrix in the type the GGUF holds it in, its blocks as stored
+(tools/convert/gguf_museglimmer.py; `META_SMALL_DIR` holds Meta's `config.json`, tokenizer files and chat template):
+
+- **Tensors:** the GGUF's names and ggml type ids (`ne` `[K, rows]`): `token_embd.weight`, `output.weight` (the vocabulary
+  padded with zero blocks to whole tiles of 128 rows), and per layer `attn_q`, `attn_gate`, `attn_k`, `attn_v`,
+  `attn_output`, `ffn_gate`, `ffn_up`, `ffn_down`, not stacked, each its own type. The engine reads the types in
+  [`src/models/museglimmer/text_formats.txt`](../../src/models/museglimmer/text_formats.txt); any other type stops the
+  conversion with the tensor's name and type. `--requant mxfp8` rounds the GGUF's values to an 8-bit pack instead and the
+  meta records it (`meta.requant`).
+- **What is moved:** the rows of `attn_q` and `attn_k` back in Meta's half-split order (llama.cpp rotated them; whole rows
+  move, their blocks do not change). The four norms of a layer are BF16 `w - 1` of the GGUF's F32 (llama.cpp adds the 1).
+  The GGUF's q and k norms are not read: the model's q/k norms have no weights.
+- **Metadata:** `meta.checkpoint.ggml` and `.types` name the layout and the types present; the tensors' provenance is
+  `ggml_as_stored` or `ggml_rows_unrotated`.
+- **Verification:** `convert.py --verify PACK --gguf MODEL.gguf --checkpoint META_SMALL_DIR` compares every text tensor
+  with the GGUF's blocks (rows moved back, padding checked zero) and the norms with their values, and every section's
+  checksum. The engine reads such a pack on one card, without adapters.

@@ -152,7 +152,39 @@ void Session::attn_rows(const Attn& a, int64_t qd, int rows, cudaStream_t st) {
 
 // y [rows][m.rows], its rows `ld_y` apart, = m times the bf16 rows of `act` (window_gemm.hpp's). An 8-bit pack's matrix
 // (`ld_y` is m.rows): the rows widened to fp32 (exact), rounded to Q8_1 and multiplied on the MXFP8 decode kernel, W8A8.
+void Session::kq_quantize(const Shared& x, const void* act, int64_t K, int rows, cudaStream_t st) {
+    bk::to_f32(static_cast<const uint16_t*>(act), x.mx_in, (int64_t) rows * K, st);
+    bk::native_quantize_q8_1(x.mx_in, x.mx_q, (int) K, rows, st);
+}
+
+void Session::kq_mm(const Shared& x, const Mat& m, float* y, int64_t ld_y, int rows, cudaStream_t st) {
+    if (ld_y == m.rows) {
+        bk::native_mmvq(m.type, m.w, x.mx_q, y, (int) m.K, (int) m.rows, rows, st);
+        return;
+    }
+    bk::native_mmvq(m.type, m.w, x.mx_q, x.mx_gu, (int) m.K, (int) m.rows, rows, st);
+    cudaMemcpy2DAsync(y, (size_t) ld_y * sizeof(float), x.mx_gu, (size_t) m.rows * sizeof(float), (size_t) m.rows * sizeof(float), (size_t) rows,
+                      cudaMemcpyDeviceToDevice, st);
+}
+
+// A GGUF-typed pack's MLP over the bf16 rows in x.act into x.mlp: gate and up each on its own type from one Q8_1 input, their
+// SwiGLU rounded to Q8_1, then down.
+void Session::kq_mlp(const Shared& x, const LayerWeights& w, int rows, cudaStream_t st) {
+    const int E = g_.n_embd, F = g_.n_ff;
+    float *gate = x.mx_gu, *up = x.mx_gu + (size_t) x.R * F;
+    kq_quantize(x, x.act, E, rows, st);
+    kq_mm(x, w.gate, gate, F, rows, st);
+    kq_mm(x, w.up, up, F, rows, st);
+    bk::native_swiglu_quantize_q8_1(gate, up, x.mx_q, F, rows, st);
+    bk::native_mmvq(w.down.type, w.down.w, x.mx_q, x.mlp, F, E, rows, st);
+}
+
 void Session::product(const Shared& x, const Mat& m, float* y, int64_t ld_y, int rows, const void* act, cudaStream_t st) {
+    if (m.type != 0) {   // a GGUF-typed pack's matrix
+        kq_quantize(x, act, m.K, rows, st);
+        kq_mm(x, m, y, ld_y, rows, st);
+        return;
+    }
     if (m_.pack().mx8) {
         bk::to_f32(static_cast<const uint16_t*>(act), x.mx_in, (int64_t) rows * m.K, st);
         bk::native_quantize_q8_1(x.mx_in, x.mx_q, (int) m.K, rows, st);
@@ -311,7 +343,13 @@ void Session::layers(Shared& x, int l0, int l1, int rows, cudaStream_t st, bool 
     for (int l = l0; l < l1; ++l) {   // a layer starts with its attention's input in x.act
         const LayerWeights& w = m_.layer(l);
         const LayerShape& s = w.sh;
-        if (w.stq_qgkv.blob) stq_dense_gemm(dense_of(w.stq_qgkv), x.act, true, x.qg, QG, rows, x.stq, st);
+        if (m_.pack().kq) {   // the four attention inputs, each its own type, from one Q8_1 input
+            kq_quantize(x, x.act, E, rows, st);
+            kq_mm(x, w.attn_q, x.qg, QG, rows, st);
+            kq_mm(x, w.attn_gate, x.qg + qd, QG, rows, st);
+            kq_mm(x, w.attn_k, x.qg + 2 * qd, QG, rows, st);
+            kq_mm(x, w.attn_v, x.qg + 2 * qd + kd, QG, rows, st);
+        } else if (w.stq_qgkv.blob) stq_dense_gemm(dense_of(w.stq_qgkv), x.act, true, x.qg, QG, rows, x.stq, st);
         else product(x, w.qgkv, x.qg, QG, rows, x.act, st);
         adapt(x, l, {{At::Q, x.qg}, {At::Gate, x.qg + qd}, {At::K, x.qg + 2 * qd}, {At::V, x.qg + 2 * qd + kd}}, QG, x.act, rows, st);
         Prep p;
@@ -376,7 +414,9 @@ void Session::layers(Shared& x, int l0, int l1, int rows, cudaStream_t st, bool 
         // the post-attention norm and residual, then the MLP's input
         add_norm_pack(x.x, x.tmp, w.post_attn, g_.post_eps, w.ffn_norm, g_.rms_eps, x.act, rows, E, st);
         // the MLP: gate and up in one call, their SwiGLU out fused into down (or bf16 rows for NVFP4 down)
-        if (m_.pack().mx8) {
+        if (m_.pack().kq) {
+            kq_mlp(x, w, rows, st);
+        } else if (m_.pack().mx8) {
             mx8_mlp(x, w, rows, st);
         } else if (w.stq_gate.blob && w.stq_up.blob && w.stq_down.blob &&
                    (touched(l, At::MlpGate) || touched(l, At::MlpUp) || touched(l, At::Down))) {

@@ -127,6 +127,23 @@ __global__ void __launch_bounds__(kThreads) embed_mx8_kernel(const uint8_t* __re
     for (int i = threadIdx.x; i < width; i += kThreads) out[(size_t) r * width + i] = row[i] * inv;
 }
 
+// A row written by another reader, the weightless norm over it (embed_mx8_kernel's sum, its order).
+__global__ void __launch_bounds__(kThreads) rms_inplace_kernel(float* __restrict__ x, int width, float eps) {
+    bk::pdl_wait();
+    bk::pdl_launch_dependents();
+    float* row = x + (size_t) blockIdx.x * width;
+    float ss = 0.f;
+#pragma unroll
+    for (int j = 0; j < kEmbHeld8; ++j) {
+        const int i = threadIdx.x + j * kThreads;
+        if (i >= width) break;
+        ss += row[i] * row[i];
+    }
+    const float total = block_sum(ss);
+    const float inv = 1.0f / sqrtf(total / (float) width + eps);
+    for (int i = threadIdx.x; i < width; i += kThreads) row[i] *= inv;
+}
+
 // The rows' kernels below hold a thread's values in registers (thread t: values t, t + T, ...), read their weights before
 // the wait and every row value in one pass after it; the sums and products are the plain loops' (inv_rms, block_sum) in
 // their order, so the bits are those of a thread per value walking the row.
@@ -322,6 +339,13 @@ void embed_rows_mx8(const uint8_t* table, const int32_t* tokens, int rows, int w
     bk::launch_pdl(embed_mx8_kernel, dim3((unsigned) rows), dim3(kThreads), smem, (cudaStream_t) stream, table, tokens, width, eps,
                    norm, out);
     check("embed_rows_mx8");
+}
+
+void rms_norm_rows_inplace(float* x, int rows, int width, float eps, void* stream) {
+    if (rows <= 0) return;
+    if (width > kEmbHeld8 * kThreads) basalt::throw_invalid("museglimmer rms_norm_rows_inplace: a row wider than 8192");
+    bk::launch_pdl(rms_inplace_kernel, dim3((unsigned) rows), dim3(kThreads), 0, (cudaStream_t) stream, x, width, eps);
+    check("rms_norm_rows_inplace");
 }
 
 void add_norm(float* x, const float* y, const float* w, float eps, int rows, int width, void* stream) {

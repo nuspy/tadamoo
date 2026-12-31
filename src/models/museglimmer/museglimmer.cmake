@@ -8,11 +8,11 @@ add_library(model_museglimmer STATIC src/models/museglimmer/adapter.cpp src/mode
   src/models/museglimmer/placement.cpp src/models/museglimmer/prompt.cpp src/models/museglimmer/session.cpp src/models/museglimmer/session_decode.cpp
   src/models/museglimmer/session_forward.cpp src/models/museglimmer/session_prompt.cpp src/models/museglimmer/session_state.cpp
   src/models/museglimmer/drafter.cpp src/models/museglimmer/drafter_load.cpp
-  src/models/museglimmer/batch_draft.cpp src/models/museglimmer/places.cpp)
+  src/models/museglimmer/batch_draft.cpp src/models/museglimmer/places.cpp src/models/museglimmer/kq.cpp)
 target_include_directories(model_museglimmer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
   PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
 target_link_libraries(model_museglimmer PUBLIC adapter_bank model tokenizer engine_session museglimmer_kernels session_core kernels window_gemm prefill_fp4
-  prefill_mxfp8 cublas_library core ${_gpu_runtime_target})
+  prefill_mxfp8 mmq cublas_library core ${_gpu_runtime_target})
 include(src/models/museglimmer/vision/vision.cmake)
 include(src/models/museglimmer/split.cmake)
 
@@ -25,6 +25,12 @@ if(BUILD_TESTING)
   target_include_directories(museglimmer_adapter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
   target_link_libraries(museglimmer_adapter_test PRIVATE model_museglimmer model_file grammar ${_gpu_runtime_target})
   basalt_cpu_test(NAME museglimmer_adapter COMMAND museglimmer_adapter_test)
+  # a pack that keeps a GGUF's types: the tensor table's checks and text_formats.txt against what the kernels read (CPU)
+  add_executable(museglimmer_kq_pack_test tests/models/museglimmer/kq_pack_test.cpp)
+  target_include_directories(museglimmer_kq_pack_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
+  target_compile_definitions(museglimmer_kq_pack_test PRIVATE MUSE_FORMATS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/src/models/museglimmer/text_formats.txt")
+  target_link_libraries(museglimmer_kq_pack_test PRIVATE model_museglimmer ${_gpu_runtime_target})
+  basalt_cpu_test(NAME museglimmer_kq_pack COMMAND museglimmer_kq_pack_test)
   # the places an adapter may change, and what a start without one takes (CPU)
   add_executable(museglimmer_places_test tests/models/museglimmer/places_test.cpp)
   target_include_directories(museglimmer_places_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
@@ -111,6 +117,17 @@ if(BUILD_TESTING)
   target_link_libraries(museglimmer_stq_prompt_parity PRIVATE museglimmer_kernels kernels kernels_cpu ${_gpu_runtime_target})
   basalt_gpu_test(NAME museglimmer_stq_prompt_parity COMMAND museglimmer_stq_prompt_parity)
   set_tests_properties(museglimmer_stq_prompt_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # a pack that keeps a GGUF's types: each kind of its matrices through the decode and the prompt product against a double sum, and the
+  # embedding (configure with -DBASALT_MUSEGLIMMER_KQ_PACK=FILE; exits 77 without one and a device)
+  add_executable(museglimmer_kq_products_test tests/models/museglimmer/kq_products_test.cpp)
+  target_include_directories(museglimmer_kq_products_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
+  target_link_libraries(museglimmer_kq_products_test PRIVATE model_museglimmer ${_gpu_runtime_target})
+  basalt_gpu_test(NAME museglimmer_kq_products COMMAND museglimmer_kq_products_test)
+  set(BASALT_MUSEGLIMMER_KQ_PACK "" CACHE FILEPATH "a Muse Glimmer .basalt pack that keeps a GGUF's types, for museglimmer_kq_products")
+  set_tests_properties(museglimmer_kq_products PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+  if(BASALT_MUSEGLIMMER_KQ_PACK)
+    set_property(TEST museglimmer_kq_products APPEND PROPERTY ENVIRONMENT "BASALT_MUSEGLIMMER_KQ_PACK=${BASALT_MUSEGLIMMER_KQ_PACK}")
+  endif()
   # the tests that read a pack: it is the .basalt file of a Muse Glimmer (configure with -DBASALT_MUSEGLIMMER_PACK=FILE); without one they
   # exit 77 and are skipped. The drafter tests want a pack that carries its drafter.
   set(BASALT_MUSEGLIMMER_PACK "" CACHE FILEPATH "a Muse Glimmer .basalt pack, for the tests that read one")

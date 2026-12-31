@@ -312,6 +312,11 @@ private:
     void attn_rows(const Attn& a, int64_t qd, int rows, cudaStream_t st);
     void product(const Shared& x, const Mat& m, float* y, int64_t ld_y, int rows, const void* act, cudaStream_t st);
     void mx8_mlp(const Shared& x, const LayerWeights& w, int rows, cudaStream_t st);
+    /// A GGUF-typed pack's products: the bf16 rows of `act` (K values each) rounded to Q8_1 once, then each matrix's own
+    /// decode product into y [rows][m.rows] (rows `ld_y` apart: through a scratch and a strided copy when that is not m.rows).
+    void kq_quantize(const Shared& x, const void* act, int64_t K, int rows, cudaStream_t st);
+    void kq_mm(const Shared& x, const Mat& m, float* y, int64_t ld_y, int rows, cudaStream_t st);
+    void kq_mlp(const Shared& x, const LayerWeights& w, int rows, cudaStream_t st);
     void body(int rows, int head, float* logits, bool tree = false, int64_t dma_prefix = 0);
     // layers l0 .. l1 - 1 on the rows in x (x.act holds layer l0's attention input; after the last layer x.xn holds the
     // final norm's output, else x.act the next layer's attention input), on stream st

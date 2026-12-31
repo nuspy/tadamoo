@@ -11,6 +11,7 @@
 
 #include "basalt/kernels/stq_dense.hpp"
 #include "basalt/models/museglimmer/kernels.hpp"
+#include "basalt/prefill/moe_mmq.hpp"
 #include "models/museglimmer/split_blas.hpp"
 
 #include <cuda_runtime.h>
@@ -39,7 +40,7 @@ public:
     /// The device bytes init takes for a model of geometry `g` (with `drafter` when the drafter runs, plus STQ prompt scratch
     /// when `has_stq`; with `mx8` an 8-bit pack's MXFP8 planes in place of the FP4 ones; `split`: the model spans cards).
     static uint64_t bytes(const Geometry& g, bool drafter, bool has_stq = false, int64_t stage_cells = 0, bool mx8 = false,
-                          size_t min_stage_bytes = 0, bool split = false);
+                          size_t min_stage_bytes = 0, bool split = false, bool kq = false);
     /// One chunk: `rows` (at most kChunk) tokens at positions pos0.. through every layer, their keys and values written to
     /// `caches` ([layer]); no head. Queued on `st`; `tokens` are host memory, staged before the call returns. `paced`: decode
     /// windows run beside it (PrefillRequest::beside): its layers go out a slice at a time against the step budget
@@ -113,7 +114,7 @@ private:
     size_t stage_bytes_ = 0;
     struct Carve;
     void layout(Carve& c, const Geometry& g, bool drafter, bool has_stq = false, int64_t stage_cells = 0, bool mx8 = false,
-                size_t min_stage_bytes = 0, bool split = false);
+                size_t min_stage_bytes = 0, bool split = false, bool kq = false);
     /// [drafter] y [rows][ld] = act (bf16 [rows][w.K]) times w (NVFP4, its values written out as bf16), on the BF16 tensor
     /// cores.
     void product(const Mat& w, float* y, int64_t ld, const void* act, int rows, cudaStream_t st);
@@ -144,6 +145,12 @@ private:
     void* mxa_ = nullptr;                                       // an 8-bit pack's, for the four above: a product's MXFP8 input [C][max(n_embd, qd)]
     uint16_t* h16_ = nullptr;                                   // the SwiGLU's fp16 rows [C][n_ff]
     void* mxh_ = nullptr;                                       // and those rows as the down product's MXFP8 input
+    uint8_t* kq_xq_ = nullptr;                                  // a GGUF-typed pack's: a product's input rows quantized for MMQ
+    float *kq_g_ = nullptr, *kq_u_ = nullptr;                   // and the MLP's gate and up rows [C][n_ff]
+    int32_t* kq_ids_ = nullptr;                                 // the identity row table of MMQ's products [C + 512]
+    std::unique_ptr<prefill::mmq::Context> kq_ctx_;             // MMQ's launch context
+    /// dst [rows][ld] = w times the rows quantized in kq_xq_ (K values each), on MMQ.
+    void kq_product(const Mat& w, int64_t K, float* dst, int64_t ld, int rows, cudaStream_t st);
     int32_t* plan_ = nullptr;                                   // the rows as one matrix: bounds {0, rows}, then its block offsets [2]
     int plan_rows_ = 0;                                         // the rows plan_ holds (0: not written since the carve)
     StqPromptScratch stq_;                                      // dense STQ prompt scratch (carved from base_ when has_stq)

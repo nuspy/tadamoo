@@ -124,13 +124,13 @@ uint64_t attach_bytes(const Pack& pack, int64_t context, KvType kv, int sessions
     const size_t kv_stage = (kv_host_vmm && slots > 0) ? (size_t) context * (size_t) kv_cell_bytes(kv, g.n_kv, g.hd) : 0;
     {
         Shared s;
-        lay_shared(s, g, std::max(rows, window_rows(sessions)), sessions, count, Shared::Role::Main, use_draft, pack.has_stq, pack.mx8,
+        lay_shared(s, g, std::max(rows, window_rows(sessions)), sessions, count, Shared::Role::Main, use_draft, pack.has_stq, pack.q8(),
                    kv_stage, slots, text_split, split);
-        if (sessions > 1) lay_shared(s, g, kRows, 1, count, Shared::Role::Side, use_draft, pack.has_stq, pack.mx8, 0, 0, false, split);
+        if (sessions > 1) lay_shared(s, g, kRows, 1, count, Shared::Role::Side, use_draft, pack.has_stq, pack.q8(), 0, 0, false, split);
     }
     const int64_t stage_cells = kv_host_vmm ? context : 0;
     const size_t min_stage_bytes = (kv_host_vmm && sessions == 1) ? host_vmm_alias_bytes(g, context, kv) : 0;
-    sum += core::cuda_malloc_bytes(PromptPath::bytes(g, use_draft, pack.has_stq, stage_cells, pack.mx8, min_stage_bytes, split));
+    sum += core::cuda_malloc_bytes(PromptPath::bytes(g, use_draft, pack.has_stq, stage_cells, pack.mx8, min_stage_bytes, split, pack.kq));
     int32_t* pick = nullptr;
     float* lp = nullptr;
     DraftState ds;
@@ -171,7 +171,7 @@ bool Shared::init(const MuseGlimmerModel& m, int rows, Role role, std::string& e
     const int alloc_slots = alias ? 0 : n_slots;
     const size_t cell_b = (size_t) kv_cell_bytes(m.kv_type(), m.geo().n_kv, m.geo().hd);
     const size_t kv_stage = alloc_slots > 0 ? (size_t) m.context() * cell_b : 0;
-    lay_shared(*this, m.geo(), R, window ? m.sessions() : 1, a, role, m.has_drafter(), m.pack().has_stq, m.pack().mx8, kv_stage,
+    lay_shared(*this, m.geo(), R, window ? m.sessions() : 1, a, role, m.has_drafter(), m.pack().has_stq, m.pack().q8(), kv_stage,
                alloc_slots, main && m.cut().split() && !m.encoder().staged() && !alias, m.cut().split());
     if (alias && m.kv_host_vmm()) {
         kv_alias_prompt = true;

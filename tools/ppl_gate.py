@@ -75,7 +75,12 @@ def tokenize_text(model: str, text: str) -> tuple[list[int], int]:
     from serve.engine import modelfile
     mf = ModelFile(model)
     ids = modelfile.build_tokenizer(modelfile.tokenizer_files(mf)).encode(text)
-    shape = ((json.loads(mf.read("meta")).get("tensors") or {}).get("output.weight") or {}).get("shape") or []
+    meta = json.loads(mf.read("meta"))
+    # a pack that pads its head to whole tiles (museglimmer) names the vocabulary in its metadata
+    named = (meta.get("gguf_kv") or {}).get(f"{meta.get('arch')}.vocab_size")
+    if named:
+        return ids, int(named)
+    shape = ((meta.get("tensors") or {}).get("output.weight") or {}).get("shape") or []
     if not shape:
         sys.exit(f"{model}: the meta section has no output.weight shape (the vocabulary size)")
     return ids, int(shape[-1])

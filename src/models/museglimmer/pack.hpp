@@ -75,6 +75,9 @@ struct Pack {
     std::map<std::string, TensorRef> tensors;
     bool has_stq = false;            ///< at least one STQ_PAIR1 tensor in the `stq` section
     bool mx8 = false;                ///< an 8-bit pack: the text matrices are MXFP8 (text_table, from the embedding's type)
+    bool kq = false;                 ///< a pack that keeps a GGUF's types: each text matrix its own ggml block type, unstacked (kq.hpp)
+    /// The text products run on Q8_1 activations (mx8 and kq): no window_gemm, no FP4 prompt path.
+    bool q8() const { return mx8 || kq; }
 
     const TensorRef* find(const std::string& n) const {
         auto it = tensors.find(n);
@@ -105,7 +108,9 @@ constexpr int kTypeF32 = 0, kTypeBF16 = 30, kTypeNvfp4Planes = 45, kTypeMxfp8 = 
 /// Bytes of an MXFP8 matrix [rows][K] (K a multiple of 128): per 128 values 4 UE8M0 scales, then 128 E4M3 codes.
 inline uint64_t mx8_bytes(int64_t rows, int64_t K) { return (uint64_t) rows * (uint64_t) (K / 128) * 132; }
 
-/// The text model's weight format from the tensor table (`p.geo` and `p.tensors` read): `p.mx8` when the embedding is
+/// The text model's weight format from the tensor table (`p.geo` and `p.tensors` read): `p.kq` when the pack has `blk.0.attn_q`
+/// (every text matrix then a type kq::type_ok names, of the geometry's shape and size, none of the NVFP4 or STQ pack's
+/// tensors or an 8-bit pack's stacked ones); `p.mx8` when the embedding is
 /// MXFP8. An 8-bit pack must then hold every text matrix as MXFP8 of the geometry's shape (the gate and up projections
 /// stacked as ffn_gate_up) and none of an NVFP4 pack's tensor scales, input scales, separate gate or up, or STQ
 /// tensors: false with the first offender in `err`. Any other pack is left to the loader.

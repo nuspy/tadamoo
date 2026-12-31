@@ -62,7 +62,7 @@ uint64_t conv_host_bytes(const Geometry& g, int64_t context, KvType kv) {
 }  // namespace
 
 bool make_layer_slab(const Pack& pack, int l, LayerSlab& out) {
-    if (pack.mx8) return false;
+    if (pack.q8()) return false;
     const Geometry& g = pack.geo;
     const int64_t E = g.n_embd, qd = (int64_t) g.n_head * g.hd, kd = (int64_t) g.n_kv * g.hd;
     const std::string b = "blk." + std::to_string(l) + ".";
@@ -165,7 +165,7 @@ SingleCardPlacement decide_single_card_placement(const Pack& pack, uint64_t pack
     const bool tight = vram_known && (out.gpu_weights > free_vram || need > free_vram - out.gpu_weights);
     if (tight) {
         const TensorRef* te = pack.find("token_embd.weight");
-        if (te && te->type == (pack.mx8 ? kTypeMxfp8 : kTypeNvfp4Planes)) out.try_map_embedding(*te, host_pinnable);
+        if (te && (pack.kq || te->type == (pack.mx8 ? kTypeMxfp8 : kTypeNvfp4Planes))) out.try_map_embedding(*te, host_pinnable);
     }
     return out;
 }
@@ -225,7 +225,7 @@ SingleCardPlacement plan_single_card_placement(const Pack& pack, const model::Lo
             const uint64_t free_b0 = vram_known && free_vram > packed_w ? free_vram - packed_w : 0;
             const core::KvFloorShape shape = kv_floor_shape(pack, kv, want, (int) n_sess, drafter, rows,
                                                             core::vmm::supported() ? core::vmm::granularity() : 0, 0, -1, true, kv_host_vmm);
-            const uint64_t need2 = shared_bytes(g, want, kv, (int) n_sess, drafter, pack.has_stq, pack.mx8, rows, kv_host_vmm, 2) + res_b + conv_b;
+            const uint64_t need2 = shared_bytes(g, want, kv, (int) n_sess, drafter, pack.has_stq, pack.q8(), rows, kv_host_vmm, 2, false, false, pack.kq) + res_b + conv_b;
             alloc_slots = staging_fits(need2, free_b0, shape.plan, req.kv_floor) ? 2 : (n_sess == 1 ? 0 : 1);
         }
     }
@@ -237,7 +237,7 @@ SingleCardPlacement plan_single_card_placement(const Pack& pack, const model::Lo
     return decide_single_card_placement(
         pack,
         packed_w,
-        shared_bytes(g, want, kv, (int) n_sess, drafter, pack.has_stq, pack.mx8, rows, kv_host_vmm, alloc_slots),
+        shared_bytes(g, want, kv, (int) n_sess, drafter, pack.has_stq, pack.q8(), rows, kv_host_vmm, alloc_slots, false, false, pack.kq),
         res_b,
         conv_b,
         free_vram,

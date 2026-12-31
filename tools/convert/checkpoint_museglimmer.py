@@ -49,9 +49,10 @@ from fp8_fp4_codecs import mxfp8_scaled
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from model_file import TENSOR_ALIGN, Stream  # noqa: E402
+from gguf_reader import BLOCK_GEOMETRY, GGML_TYPES  # noqa: E402
 
 ARCH = "museglimmer"
-TYPE_ID = {"F32": 0, "BF16": 30, "NVFP4_PLANES": 45, "MXFP8": V.MXFP8}
+TYPE_ID = {name: i for i, name in GGML_TYPES.items()}     # the GGUF type ids; a pack that keeps a GGUF's types names them
 TEXT = "model.language_model."
 # the pre-tokenizer split of the release's tokenizer.json (OpenAI's o200k expression, digits in threes from the left)
 SPLIT = (r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
@@ -316,13 +317,16 @@ class Plan:
             return planes_bytes(ne[1], ne[0])
         if type_name == "MXFP8":
             return V.type_bytes(type_name, ne)
+        if type_name in BLOCK_GEOMETRY and type_name not in ("F32", "BF16"):   # a GGUF's block type: ne [K, rows]
+            elems, size = BLOCK_GEOMETRY[type_name]
+            return int(np.prod(ne[1:])) * (ne[0] // elems) * size
         return (2 if type_name == "BF16" else 4) * int(np.prod(ne))
 
     def tensor_bytes(self, item):
         """A tensor's bytes, whole or as chunks (Stream)."""
         name, type_name, ne, fn, _, _ = item
         n = self.type_bytes(type_name, ne)
-        if type_name in ("NVFP4_PLANES", "MXFP8"):
+        if type_name in ("NVFP4_PLANES", "MXFP8") or (type_name in BLOCK_GEOMETRY and type_name not in ("F32", "BF16")):
             return Stream(n, fn())
         b = fn()
         if len(b) != n:
