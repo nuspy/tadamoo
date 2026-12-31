@@ -8,7 +8,7 @@ when there are two visible GPUs, --gpu 0,1 --gpu-mode peer (--gpu-mode goes only
 that names one card drops it). `--architecture qwen4exp` also disables adaptive swaps so placement stays
 fixed. Flags passed after the tool's options replace these defaults.
 
-  python3 tools/ppl_gate.py --model FILE.basalt --architecture qwen4exp|inkling2|other \
+  python3 tools/ppl_gate.py --model FILE.basalt --architecture qwen4exp|inkling2|hyv3|other \
                              --base base.kld --out DIR [--engine-bin BIN] [--chunks 20] [--t 3]
                              [--gpu 0 ...]
   python3 tools/ppl_gate.py --report DIR/rows.tsv          # summary of a finished run
@@ -411,7 +411,9 @@ def run(a) -> int:
     n_ctx, n_vocab, n_chunk, chunks = read_base(a.base)
     first = n_ctx // 2
     model_path = Path(a.model)
-    args = ["--model", str(model_path.resolve()), "--spec", "5"]
+    args = ["--model", str(model_path.resolve())]
+    if a.architecture != "hyv3":   # a pack with no speculation refuses the flag
+        args += ["--spec", "5"]
     if a.architecture == "qwen4exp":
         args += ["--adapt-swaps", "0", "--peer-adapt-swaps", "0"]
     args += ["--max-context", "4096"]
@@ -547,7 +549,7 @@ def run(a) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--model", help="the .basalt file")
-    ap.add_argument("--architecture", choices=("qwen4exp", "inkling2", "other"),
+    ap.add_argument("--architecture", choices=("qwen4exp", "inkling2", "hyv3", "other"),
                     help="model architecture; selects architecture-specific measurement controls")
     ap.add_argument("--engine-bin", default=str(ENGINE_BIN) if ENGINE_BIN.is_file() else None,
                     help="the engine binary (default: bin/basalt in the repo)")

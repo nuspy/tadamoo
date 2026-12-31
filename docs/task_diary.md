@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (31/12, tua richiesta, rm195): Hy-MT3 con gli esperti in Q6_K, Q5_K o Q4_K, dal BF16 (`--experts-type`). Pacchi da 23,6, 20,1 e 16,8 GiB contro i 30 del Q8_0 che avevamo già. Contro il Q8_0 su wikitext: perdita quasi nulla in Q6_K e Q5_K, il Q4_K perde il 3% di PPL. Velocità di decode uguale per tutti (73-74 tok/s). Non ho cambiato nessun profilo: scegli tu quale tenere.
+- IN CORSO (31/12, tua richiesta, rm196): Hy4-flash NVFP4 scaricato (147,8 GiB). Ora lo carico sulla 5090, misuro velocità e precisione e ti propongo il profilo migliore.
+
 - FATTO (31/12, rm194): Fase 1 finita e installata nella TaDaMoo in uso. Test: 14.439 superati nel giro completo, i 12 falliti corretti e ripassati. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 aspetta che tu accetti il rapporto.
 - FATTO (31/12, rm194): cancellare una conversazione la toglie anche dalla ricerca; i task A2A non si perdono al riavvio; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con un riavvio e, se non parte, torna la versione di prima; lezioni contate; ogni chiamata al modello ha un nome nei consumi.
 - FATTO (31/12, rm194): il controllo di fine lavoro ora legge i risultati. Su 38 casi di prova con il modello vero: nessun errore, due volte; prima sbagliava 10 volte.

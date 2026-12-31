@@ -26,7 +26,11 @@ python3 tools/convert/convert.py --checkpoint Hy-MT3-30B-A3B --out Hy-MT3-30B-A3
 
 The projections, the routed and the shared experts are rounded once to Q8_0 (ggml's reference rounding), the head too; the embedding
 is BF16 (the engine reads one row a token from the file); norms, the router and its correction bias are F32. A routed expert is one
-blob `[gate | up | down]`. The pack is 30.0 GiB. The tokenizer is the `hunyuan-dense` split (the same three expressions as Hy4-flash's),
+blob `[gate | up | down]`. The pack is 30.0 GiB.
+
+`--experts-type q6_k|q5_k|q4_k` writes the routed experts (gate, up and down) in that type instead, rounded once from the BF16
+rows; everything else stays as above. The packs are 23.6, 20.1 and 16.8 GiB; their quality is in
+[precision](../precision/hy-mt3.md#routed-experts-in-a-lower-type). The tokenizer is the `hunyuan-dense` split (the same three expressions as Hy4-flash's),
 and the chat template is the release's own. The checkpoint names the tensors `model.layers.N.mlp.router.gate`, `mlp.expert_bias`,
 `mlp.shared_mlp` and per-expert `mlp.experts.E.{gate,up,down}_proj`; the pack gives them llama.cpp's `hy_v3` names.
 

@@ -2,12 +2,12 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 31/12/2026 07:19. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 31/12/2026 12:19. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 133 |
-| in corso | 5 |
+| fatto | 134 |
+| in corso | 6 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
@@ -2334,6 +2334,24 @@ Fatta e installata il 31 dicembre. Undici lavori: cancellare vuol dire cancellar
 
 - Le telefonate vere non sono state provate: 22 su 30 di quelle di metà dicembre finirono senza conversazione.
 
+### 195. Hy-MT3: esperti in Q6_K, Q5_K o Q4_K dal BF16 (fatto)
+
+31 dicembre, tua richiesta. `convert.py --checkpoint ... --experts-type q6_k|q5_k|q4_k` scrive gli esperti instradati (gate, up, down) nel tipo scelto, arrotondati una sola volta dai pesi BF16; il resto resta Q8_0. Il Q4_K è un porting bit per bit del riferimento ggml (test nuovo). Pacchi fatti: Q6_K 23,6 GiB, Q5_K 20,1 GiB, Q4_K 16,8 GiB (il Q8_0 è 30 GiB), su D:/Modelli/hymt3-packs. Misurati con `tools/ppl_gate.py --architecture hyv3` (nuova scelta: il pacco non accetta --spec) su 20 blocchi di wikitext-2 contro il Q8_0, RTX 5090 a 600 W: PPL 13,03 / 13,01 / 13,44 (riferimento 13,02), KLD 0,031 / 0,039 / 0,082 (il Q8_0 rimisurato contro sé stesso: 0,020), top-1 95,6 / 94,1 / 92,3%. Decode 73-74 tok/s per tutti i tipi; prompt da 1000 token 1,9-2,1 s contro 2,8 s del Q8_0. Versione che avevamo già: Hy-MT3-30B-A3B-Q8_0.basalt, 30 GiB.
+
+**Fatto e problemi risolti**
+
+- Opzione `--experts-type` nel convertitore, con test.
+- Pagine `docs/models/hy-mt3.md` e `docs/precision/hy-mt3.md` aggiornate con le misure.
+
+**Decisioni e punti aperti**
+
+- Quale pacco tenere come profilo di traduzione: il Q5_K (20 GiB) perde poco dal Q8_0 e libera 10 GiB di VRAM; il Q4_K perde di più. Non ho cambiato nessun profilo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il confronto è con il Q8_0 e su wikitext, non con il BF16 e non su testi da traduzione.
+- Le velocità del gate variano da 2 a 3 volte a macchina occupata; quelle date sono della generazione singola.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -3004,6 +3022,14 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
+
+### 196. Hy4-flash NVFP4: scaricato, da misurare e profilo migliore (in corso)
+
+31 dicembre, tua richiesta. Scaricato `Hy4-flash-NVFP4.basalt` (147,8 GiB) da jesdga/Hy4-flash-Basalt su D:/Modelli/hy4flash. Da fare: caricarlo sulla 5090 (esperti in RAM, circa 78 GiB di RAM e 7 GiB di VRAM), misurare velocità e precisione con le opzioni che contano e proporti il profilo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non entra insieme a Muse: serve scaricare gli altri modelli dalla GPU.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

@@ -6,8 +6,10 @@ Where Hy-MT3 rounds and how its output compares. Guide: [Hy-MT3](../models/hy-mt
 
 - **Against Tencent's BF16 run:** the greedy continuations of 3 prompts (49, 59 and 982 prompt tokens; 23, 13 and 48 generated
   tokens) are token for token the transformers BF16 run's ([below](#against-the-bf16-checkpoint)). That is 84 tokens, not a quality figure.
-- **Weights are Q8_0 throughout** (projections, experts, head); the embedding is BF16.
-- **Not measured:** KLD, top-1 and PPL against the BF16 reference through the quality suite.
+- **Weights are Q8_0 throughout** (projections, experts, head); the embedding is BF16. `--experts-type` writes the routed experts in
+  Q6_K, Q5_K or Q4_K ([below](#routed-experts-in-a-lower-type)).
+- **Not measured:** KLD, top-1 and PPL against the BF16 reference through the quality suite. The lower expert types are measured
+  against the Q8_0 pack on wikitext only.
 
 ## Weights
 
@@ -34,6 +36,28 @@ From the BF16 checkpoint, each rounding deterministic and run once in the conver
 
 Which experts sit on the card changes which arithmetic a token's expert runs in (card or CPU, both with `q8_1` activations), so the
 text can depend on the tier's size.
+
+## Routed experts in a lower type
+
+`convert.py --experts-type q6_k|q5_k|q4_k` rounds each routed expert's gate, up and down rows once from the BF16 checkpoint (ggml's
+reference rounding, `test_q4_k_matches_ggml_reference` for Q4_K); the dense tensors stay Q8_0. The engine reads them with the
+grouped expert kernels of the same types.
+
+Scored through the decode path (`tools/ppl_gate.py --architecture hyv3`, windows of 3 tokens) over 20 chunks of wikitext-2 (512
+tokens, the second half scored, 5,100 rows) against rows this engine wrote from the Q8_0 pack. That reference is not the BF16
+model: the Q8_0 pack scored against its own rows gives a KLD of 0.020 and 96.6 % top-1, so every line below carries that floor.
+RTX 5090 at 600 W.
+
+| Experts | Pack | PPL | Mean KLD | Same top-1 |
+| --- | ---: | ---: | ---: | ---: |
+| Q8_0 (the reference run again) | 30.0 GiB | 13.10 | 0.020 | 96.6 % |
+| Q6_K | 23.6 GiB | 13.03 | 0.031 | 95.6 % |
+| Q5_K | 20.1 GiB | 13.01 | 0.039 | 94.1 % |
+| Q4_K | 16.8 GiB | 13.44 | 0.082 | 92.3 % |
+
+The reference's own PPL is 13.02 (error bar 0.63 over 20 chunks); the Q6_K and Q5_K lines are inside it, Q4_K is 3.2 % above.
+`basalt --tokens-file`, 1,000 prompt tokens then 128 tokens, all four packs with the experts on the card: decode 73 to 74 tokens/s for
+every type; the prompt read in 1.9 to 2.1 s on the three lower types against 2.8 s on Q8_0.
 
 ## Against the BF16 checkpoint
 
