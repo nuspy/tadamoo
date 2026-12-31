@@ -59,6 +59,11 @@ def _db() -> Iterator[sqlite3.Connection]:
             con.close()
 
 
+def any_kept() -> bool:
+    """Whether a task was ever kept: a start with none has nothing to go on with, and makes no file."""
+    return userdata.path(DB_FILE).is_file()
+
+
 def _row(row: sqlite3.Row) -> Dict[str, Any]:
     return {k: json.loads(row[k]) if k in AS_JSON else row[k] for k in FIELDS}
 

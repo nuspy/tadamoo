@@ -635,6 +635,8 @@ def _start(task: Task, sessions, back: bool = False) -> None:
 
 def resume(sessions: Callable[[], Any]) -> int:
     """With the server: the tasks it left halfway go on, and the addresses that were not told are told. Returns how many tasks go on."""
+    if not a2a_tasks.any_kept():
+        return 0
     waiting = [TASKS.adopt(row) for row in a2a_tasks.in_state(WORKING)]
     waiting = [t for t in waiting if t.thread is None]
     for task in waiting:
