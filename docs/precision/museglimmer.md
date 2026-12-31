@@ -162,11 +162,11 @@ matrix in its GGUF type (IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, 
 GGUF's blocks, verified byte for byte, so the pack's quality is the GGUF's.
 
 - **Embedding:** a token's row is its blocks dequantized (the iq dequantizer, exact in fp32), then the weightless norm.
-- **Decode:** a window of one to three rows rounds its input rows to Q8_1 and multiplies them with the matrix's blocks by
+- **Decode:** a window of one to seven rows rounds its input rows to Q8_1 and multiplies them with the matrix's blocks by
   `native_mmvq` (W{n}A8, the block dots in integers, the sums in fp32 in one fixed order): a row's bits do not depend on the
-  window's other rows. A window of four rows or more runs the same products on MMQ (below), with a grid that does not depend on
-  the rows up to 32: a row's bits are the same in every window of 4 to 32 rows, and within 0.0002 (relative rms) of the same row
-  on `native_mmvq`, so a token's logits can differ in the last bits between a window of three rows or fewer and one of four or
+  window's other rows. A window of eight rows or more runs the same products on MMQ (below), with a grid that does not depend on
+  the rows up to 32: a row's bits are the same in every window of 8 to 32 rows, and within 0.0002 (relative rms) of the same row
+  on `native_mmvq`, so a token's logits can differ in the last bits between a window of seven rows or fewer and one of eight or
   more (drafting on or off). q, gate, k and v each take their own type from one input; gate and up likewise, their SwiGLU
   rounded for down.
 - **Prompt:** a product's input rows are rounded for MMQ (llama.cpp's int8 tensor-core products, per weight type) and
@@ -178,7 +178,8 @@ GGUF's blocks, verified byte for byte, so the pack's quality is the GGUF's.
 - **The products** (`museglimmer_kq_products`, both packs' matrices, every type and shape): against a double sum of the
   dequantized weights and the unrounded activation, decode and prompt both read 0.0096 to 0.0106 relative rms, the
   rounding of the activations to Q8_1; a decode row's bits are the same whatever the window's other rows.
-- **Speed** (Ora 3.1 bpw, `--kv int8`, 400 tokens at temperature 0, 600 W): 101.5 tok/s without a drafter; `--spec 4`
-  153 (prose, 56% accepted) and 182 (code, 71%); `--spec 16` 89 and 117. Per call on the 19,968 x 6,656 IQ2_XXS matrix the
-  decode product takes 25 us at one row, 76 at eight and 185 at seventeen, where MMQ takes 41, 42 and 43, so a window of four
-  rows or more runs on MMQ.
+- **Speed** (Ora 3.1 bpw, `--kv int8`, 12 prompts of 300 tokens at temperature 0, median tok/s, 600 W): 101.5 tok/s without a
+  drafter. With every window on `native_mmvq`: `--spec 4` 153, `--spec 8` 135, `--spec 16` 91. With a window of eight rows or
+  more on MMQ: `--spec 4` (5 rows, still `native_mmvq`) 153, `--spec 8` (9 rows) 161, `--spec 16` (17 rows) 195. A window of
+  four to seven rows is faster on `native_mmvq` (`--spec 4` on MMQ: 121). Per call on the 19,968 x 6,656 IQ2_XXS matrix the
+  decode product takes 25 us at one row, 76 at eight and 185 at seventeen, where MMQ takes 41, 42 and 43.

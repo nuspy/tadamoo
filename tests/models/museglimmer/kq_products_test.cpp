@@ -85,12 +85,12 @@ std::vector<float> dequantized(const Mat& m, int64_t rows) {
     return v;
 }
 
-// A decode window of kMmqRows rows or more runs on MMQ: the first row's bits are the same in a window of 4, 5, 8, 17 and 32 rows (the grid does not
+// A decode window of kMmqRows rows or more runs on MMQ: the first row's bits are the same in a window of 8, 9, 12, 17 and 32 rows (the grid does not
 // depend on the rows), and a row on MMQ is within Q8_1's rounding of the same row on native_mmvq.
 std::pair<bool, double> window_bits(const Mat& m) {
     namespace kq = basalt::models::museglimmer::kq;
     const int64_t R = m.rows, K = m.K;
-    const int widths[] = {4, 5, 8, 17, 32};
+    const int widths[] = {8, 9, 12, 17, 32};
     std::mt19937 rng(23);
     std::normal_distribution<float> nd;
     std::vector<float> x((size_t) 32 * K);
@@ -188,7 +188,7 @@ void product_case(const std::string& name, const Mat& m, int64_t T) {
     check(std::isfinite(e_pr) && e_pr < 0.02, name + ": the prompt product within Q8_1's rounding of the sum");
     check(same, name + ": a decode row's bits whatever the window's other rows");
     const auto wb = window_bits(m);
-    check(wb.first && wb.second < 0.03, name + ": on MMQ a row's bits are the same in windows of 4 to 32 rows, and within " + std::to_string(wb.second).substr(0, 6) +
+    check(wb.first && wb.second < 0.03, name + ": on MMQ a row's bits are the same in windows of 8 to 32 rows, and within " + std::to_string(wb.second).substr(0, 6) +
                                             " of the same row on native_mmvq");
     cudaFree(dx), cudaFree(y), cudaFree(q), cudaFree(xq), cudaFree(ids), cudaFree(bounds);
 }
