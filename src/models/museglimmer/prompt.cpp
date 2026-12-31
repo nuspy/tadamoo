@@ -221,7 +221,7 @@ bool PromptPath::init(const MuseGlimmerModel& m, std::string& err) {
         const auto want = [&](const Mat& w, const char* what, int l) {
             if (std::find(tiles.begin(), tiles.end(), std::make_pair(w.type, w.rows)) != tiles.end()) return true;
             if (!prefill::mmq::fits(w.type, w.rows)) {
-                err = std::string("layer ") + std::to_string(l) + "'s " + what + ": MMQ has no tile for ggml type " + std::to_string(w.type) +
+                err = (l < 0 ? std::string("the ") : std::string("layer ") + std::to_string(l) + "'s ") + what + ": MMQ has no tile for ggml type " + std::to_string(w.type) +
                       " with " + std::to_string(w.rows) + " rows on this card";
                 return false;
             }
@@ -235,6 +235,7 @@ bool PromptPath::init(const MuseGlimmerModel& m, std::string& err) {
                 !want(w.up, "ffn_up", l) || !want(w.down, "ffn_down", l))
                 return false;
         }
+        if (!want(m.head(), "output", -1)) return false;   // a decode window's head product is MMQ's too
         for (const auto& [type, rows] : tiles) prefill::mmq::load(type, rows);
         kq_ctx_ = std::make_unique<prefill::mmq::Context>();
     }

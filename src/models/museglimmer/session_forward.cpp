@@ -154,10 +154,15 @@ void Session::attn_rows(const Attn& a, int64_t qd, int rows, cudaStream_t st) {
 // (`ld_y` is m.rows): the rows widened to fp32 (exact), rounded to Q8_1 and multiplied on the MXFP8 decode kernel, W8A8.
 void Session::kq_quantize(const Shared& x, const void* act, int64_t K, int rows, cudaStream_t st) {
     bk::to_f32(static_cast<const uint16_t*>(act), x.mx_in, (int64_t) rows * K, st);
-    bk::native_quantize_q8_1(x.mx_in, x.mx_q, (int) K, rows, st);
+    if (rows < kq::kMmqRows) bk::native_quantize_q8_1(x.mx_in, x.mx_q, (int) K, rows, st);   // a wider window is quantized per matrix, for MMQ
 }
 
 void Session::kq_mm(const Shared& x, const Mat& m, float* y, int64_t ld_y, int rows, cudaStream_t st) {
+    if (rows >= kq::kMmqRows) {   // the weights are read once for all the rows; the rows go to y at ld_y as they are
+        prefill::mmq::quantize(x.mx_in, nullptr, x.kq_xq, m.type, m.K, m.K, rows, st);
+        kq::mmq_product(*x.kq_ctx, m.type, m.w, m.rows, m.K, x.kq_xq, x.kq_bounds + 2 * (size_t) rows, x.kq_ids, rows, y, ld_y, st);
+        return;
+    }
     if (ld_y == m.rows) {
         bk::native_mmvq(m.type, m.w, x.mx_q, y, (int) m.K, (int) m.rows, rows, st);
         return;
@@ -175,6 +180,11 @@ void Session::kq_mlp(const Shared& x, const LayerWeights& w, int rows, cudaStrea
     kq_quantize(x, x.act, E, rows, st);
     kq_mm(x, w.gate, gate, F, rows, st);
     kq_mm(x, w.up, up, F, rows, st);
+    if (rows >= kq::kMmqRows) {
+        prefill::mmq::swiglu_clamped_quantize(gate, up, x.kq_xq, w.down.type, rows, F, 0.f, st, nullptr, true);
+        kq::mmq_product(*x.kq_ctx, w.down.type, w.down.w, w.down.rows, F, x.kq_xq, x.kq_bounds + 2 * (size_t) rows, x.kq_ids, rows, x.mlp, E, st);
+        return;
+    }
     bk::native_swiglu_quantize_q8_1(gate, up, x.mx_q, F, rows, st);
     bk::native_mmvq(w.down.type, w.down.w, x.mx_q, x.mlp, F, E, rows, st);
 }

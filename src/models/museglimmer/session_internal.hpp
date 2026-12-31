@@ -25,8 +25,10 @@
 #include "basalt/log.hpp"
 #include "basalt/model/batch_driver.hpp"
 #include "basalt/models/museglimmer/kernels.hpp"
+#include "basalt/prefill/moe_mmq.hpp"
 #include "basalt/program/expert_spill.hpp"
 #include "models/museglimmer/drafter.hpp"
+#include "models/museglimmer/kq.hpp"
 #include "models/museglimmer/model.hpp"
 #include "models/museglimmer/places.hpp"
 #include "models/museglimmer/prompt.hpp"
@@ -79,6 +81,9 @@ struct Shared {
     float* mx_in = nullptr;                                              // an 8-bit pack's, for act_h: a product's bf16 rows widened [R][max(E, qd)]
     void* mx_q = nullptr;                                                // a product's input as Q8_1 blocks [R][max(E, qd, n_ff)]
     float* mx_gu = nullptr;                                              // the MLP's gate and up rows [2][R][n_ff]
+    void* kq_xq = nullptr;                                               // a GGUF-typed pack's: a window of kMmqRows or more, its input rows quantized for MMQ
+    int32_t *kq_ids = nullptr, *kq_bounds = nullptr;                     // MMQ's identity row table [R + 512] and the pairs {0, r} of every row count [R + 1][2]
+    std::unique_ptr<prefill::mmq::Context> kq_ctx;                       // and its launch context
     wg::Workspace ws;                                                    // the products' split-K sums
     StqDecodeScratch stq;                                                // dense STQ decode scratch (when pack.has_stq)
     float* attn_scr = nullptr;                                           // on one card also hraw and draft.battn (lay_shared)

@@ -23,4 +23,23 @@ uint64_t bytes(int type, int64_t rows, int64_t K) {
     return K % block ? 0 : (uint64_t) rows * kernels::iq_row_bytes(type, K);
 }
 
+void mmq_product(prefill::mmq::Context& ctx, int type, const void* w, int64_t w_rows, int64_t K, const void* xq, const int32_t* bounds,
+                 const int32_t* ids, int rows, float* dst, int64_t ld, void* stream) {
+    prefill::mmq::Product p;
+    p.w = w;
+    p.type = type;
+    p.w_rows = w_rows;
+    p.w_cols = K;
+    p.expert_bytes = prefill::mmq::matrix_bytes(type, w_rows, K);
+    p.n = 1;
+    p.xq = xq;
+    p.bounds = bounds;
+    p.ids = ids;
+    p.total_rows = rows;
+    p.max_rows = rows > kMmqMaxRows ? rows : kMmqMaxRows;   // the grid does not depend on the rows of a window up to kMmqMaxRows
+    p.dst = dst;
+    p.ld_dst = ld;
+    ctx.run(p, stream);
+}
+
 }  // namespace basalt::models::museglimmer::kq

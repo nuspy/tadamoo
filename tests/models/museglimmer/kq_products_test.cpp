@@ -4,6 +4,7 @@
 // (native_mmvq) and the prompt's MMQ product - and the embedding's rows against the same dequantization and the weightless
 // norm. Needs a pack that keeps a GGUF's types (argument or BASALT_MUSEGLIMMER_KQ_PACK) and a GPU; exits 77 without either.
 #include "models/museglimmer/adapter.hpp"
+#include "models/museglimmer/kq.hpp"
 #include "models/museglimmer/model.hpp"
 
 #include "basalt/kernels/iq_kernels.hpp"
@@ -48,6 +49,16 @@ template <class T> T* dev_alloc(size_t n) {
     ck(cudaMalloc(&d, n * sizeof(T)), "cudaMalloc");
     return d;
 }
+template <class T> T* up(const std::vector<T>& v) {
+    T* d = dev_alloc<T>(v.size());
+    ck(cudaMemcpy(d, v.data(), v.size() * sizeof(T), cudaMemcpyHostToDevice), "cudaMemcpy H2D");
+    return d;
+}
+template <class T> T* zeros(size_t n) {
+    T* d = dev_alloc<T>(n);
+    ck(cudaMemset(d, 0, n * sizeof(T)), "cudaMemset");
+    return d;
+}
 template <class T> std::vector<T> host_copy(const T* d, size_t n) {
     std::vector<T> v(n);
     ck(cudaMemcpy(v.data(), d, n * sizeof(T), cudaMemcpyDeviceToHost), "cudaMemcpy D2H");
@@ -72,6 +83,49 @@ std::vector<float> dequantized(const Mat& m, int64_t rows) {
     auto v = host_copy(d, (size_t) rows * (size_t) m.K);
     cudaFree(d);
     return v;
+}
+
+// A decode window of kMmqRows rows or more runs on MMQ: the first row's bits are the same in a window of 4, 5, 8, 17 and 32 rows (the grid does not
+// depend on the rows), and a row on MMQ is within Q8_1's rounding of the same row on native_mmvq.
+std::pair<bool, double> window_bits(const Mat& m) {
+    namespace kq = basalt::models::museglimmer::kq;
+    const int64_t R = m.rows, K = m.K;
+    const int widths[] = {4, 5, 8, 17, 32};
+    std::mt19937 rng(23);
+    std::normal_distribution<float> nd;
+    std::vector<float> x((size_t) 32 * K);
+    for (float& v : x) v = nd(rng);
+    float* dx = up(x);
+    float* y = zeros<float>((size_t) 32 * R);
+    void* xq = nullptr;
+    ck(cudaMalloc(&xq, mmq::q8_bytes(32, K)), "cudaMalloc xq");
+    mmq::load(m.type, R);
+    mmq::Context ctx;
+    std::vector<int32_t> ids(32 + 512), bounds(33 * 2);
+    for (size_t i = 0; i < ids.size(); ++i) ids[i] = (int32_t) i;
+    for (int r = 0; r <= 32; ++r) bounds[(size_t) r * 2] = 0, bounds[(size_t) r * 2 + 1] = r;
+    int32_t *dids = up(ids), *db = up(bounds);
+    std::vector<float> first;
+    bool same = true;
+    for (int w : widths) {
+        mmq::quantize(dx, nullptr, xq, m.type, K, K, w, g_stream);
+        kq::mmq_product(ctx, m.type, m.w, R, K, xq, db + 2 * w, dids, w, y, R, g_stream);
+        ck(cudaStreamSynchronize(g_stream), "window");
+        const std::vector<float> row = host_copy(y, (size_t) R);
+        if (first.empty()) first = row;
+        else same = same && std::memcmp(first.data(), row.data(), (size_t) R * 4) == 0;
+    }
+    // the same row on native_mmvq
+    void* q = nullptr;
+    ck(cudaMalloc(&q, bk::native_q8_1_bytes((int) K, 1)), "cudaMalloc q8_1");
+    bk::native_quantize_q8_1(dx, q, (int) K, 1, g_stream);
+    bk::native_mmvq(m.type, m.w, q, y, (int) K, (int) R, 1, g_stream);
+    ck(cudaStreamSynchronize(g_stream), "decode row");
+    const std::vector<float> mv = host_copy(y, (size_t) R);
+    double num = 0, den = 0;
+    for (int64_t r = 0; r < R; ++r) num += (double) (mv[(size_t) r] - first[(size_t) r]) * (mv[(size_t) r] - first[(size_t) r]), den += (double) mv[(size_t) r] * mv[(size_t) r];
+    cudaFree(dx), cudaFree(y), cudaFree(xq), cudaFree(q), cudaFree(dids), cudaFree(db);
+    return {same, std::sqrt(num / den)};
 }
 
 void product_case(const std::string& name, const Mat& m, int64_t T) {
@@ -133,6 +187,9 @@ void product_case(const std::string& name, const Mat& m, int64_t T) {
     check(std::isfinite(e_dec) && e_dec < 0.02, name + ": the decode product within Q8_1's rounding of the sum");
     check(std::isfinite(e_pr) && e_pr < 0.02, name + ": the prompt product within Q8_1's rounding of the sum");
     check(same, name + ": a decode row's bits whatever the window's other rows");
+    const auto wb = window_bits(m);
+    check(wb.first && wb.second < 0.03, name + ": on MMQ a row's bits are the same in windows of 4 to 32 rows, and within " + std::to_string(wb.second).substr(0, 6) +
+                                            " of the same row on native_mmvq");
     cudaFree(dx), cudaFree(y), cudaFree(q), cudaFree(xq), cudaFree(ids), cudaFree(bounds);
 }
 

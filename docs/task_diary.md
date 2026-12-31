@@ -2,6 +2,12 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- MISURATO (31/12 notte, rm185): sugli stessi dodici prompt il drafter accetta il 60,6% (originale di Meta), 57,1% (Uncensored), 57,9% (Heretic), 61,6% (Ora 3,1 bpw) a `--spec 4`. Le varianti rifinite perdono circa 3,5 punti: adattare il drafter darebbe al massimo il 5% di velocità. Aspetto la tua scelta se addestrarlo comunque.
+
+- FATTO (31/12 notte, rm183): Muse legge i blocchi del GGUF così come sono. Il Ora 3,1 bpw diventa un pacco da 10,0 GiB (prima 30,6), il 2,5 bpw da 8,3; rilettura contro il GGUF tutta uguale; qualità contro l'NVFP4 di Meta KLD 0,21 (3,1) e 0,56 (2,5); 101 tok/s senza drafter, 153-182 con `--spec 4`. Restano tre scelte tue (Inkling 2, finestre su MMQ, altri convertitori) scritte in rm183.
+- FATTO (31/12 notte, rm188): il RAG può usare il motore Basalt (`basalt-embed`) al posto del processo Python; stessi vettori (coseno 0,9997) e molto più veloce (12 passaggi in 0,28 s contro 8,4 s alla prima chiamata del worker Python). Si sceglie nella pagina della conoscenza; solo GPU.
+- FATTO (31/12 notte, rm191): revisione di Outbox e A2A. Un file danneggiato non si perde più, le chiavi si scrivono intere, l'Outbox ha i suoi test. Restano scelte tue (destinatari e chiavi per proprietario, pulizia, strumento dell'agente, persistenza dei task A2A) in rm191 e rm178.
+
 - FATTO (31/12 notte): riserva di celle per la sessione tecnica nei modelli a pool (rm186). Il pool tiene da parte le pagine dello slot laterale: non fa più parcheggiare una conversazione. Provata nei test del pool e su Muse (slot laterale e tre slot, tutto verde); il caso a pool pieno non l'ho potuto provare su un modello vero. Muse nell'app l'ho scaricato per la prova e ricaricato.
 
 - FATTO (31/12 notte): Nemotron-H a più slot, provato sul motore vero (Nemotron 3 Nano: slot indipendenti e slot laterale, tutti i passi superati). GLM-5 ed ERNIE a più slot: scritti e compilati, NON provati perché su questo PC non c'è un loro pacco. Durante la prova Muse era scaricato dall'app e l'ho ricaricato dopo, come d'accordo.
