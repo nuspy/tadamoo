@@ -217,7 +217,7 @@ def register_run_code(registry: Any, workspace: str | Path, sandbox: Any = None,
     runtimes = find_runtimes(python)
     languages = sorted(runtimes)
 
-    def handler(language: str, code: str, timeout: Optional[float] = None) -> Dict[str, Any]:
+    def handler(code: str, language: str = "python", timeout: Optional[float] = None) -> Dict[str, Any]:
         def go() -> Dict[str, Any]:
             return run_code(language, code, workspace, runtimes, timeout=timeout, cancel=cancel, broker=broker)
         if sandbox is None:
@@ -237,11 +237,11 @@ def register_run_code(registry: Any, workspace: str | Path, sandbox: Any = None,
         parameters={
             "type": "object",
             "properties": {
-                "language": {"type": "string", "enum": languages, "description": "Language of the snippet"},
+                "language": {"type": "string", "enum": languages, "description": "Language of the snippet; python when it is left out"},
                 "code": {"type": "string", "description": "The code to run"},
                 "timeout": {"type": "number", "description": "Timeout in seconds; when it is left out the code runs until it ends (30 seconds when the person keeps code contained)"},
             },
-            "required": ["language", "code"],
+            "required": ["code"],
         },
         effect=EffectClass.IRREVERSIBLE,
         handler=handler,

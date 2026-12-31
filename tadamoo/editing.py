@@ -33,6 +33,10 @@ class EditError(ValueError):
         self.closest, self.closest_end = closest, closest_end
 
 
+class NothingToChange(EditError):
+    """An edit whose replacement is its target."""
+
+
 @dataclass
 class EditOutcome:
     text: str                                              # the LF text after all the edits
@@ -378,7 +382,7 @@ def _check_edit(raw: Any, edit_no: int, total: int) -> Tuple[str, str, bool, Opt
         raise EditError(f"{_where(edit_no, total)}: the target is only whitespace, which matches many places. Do not re-send this call unchanged.\n"
                         + _suggestions(["Use a neighbouring line of code as the target and include the whitespace you want in the replacement."]))
     if target == replacement:
-        raise EditError(f"{_where(edit_no, total)}: the target and the replacement are identical, so nothing would change. Do not re-send this call unchanged.\n"
+        raise NothingToChange(f"{_where(edit_no, total)}: the target and the replacement are identical, so nothing would change. Do not re-send this call unchanged.\n"
                         + _suggestions(["Put the new text in the replacement.", "If the file is already as you want it, go on with the task."]))
     count = raw.get("expected_count")
     if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
@@ -407,9 +411,16 @@ def apply_edits(text: str, edits: Sequence[Mapping[str, Any]], path: str = "") -
     if not total:
         raise EditError("There is no edit to apply: send 'target' and 'replacement', or a non-empty 'edits' list.")
     current = text
-    outcome = EditOutcome(current)
+    outcome, idle = EditOutcome(current), 0
     for number, raw in enumerate(edits, 1):
-        target, replacement, every, expected = _check_edit(raw, number, total)
+        try:
+            target, replacement, every, expected = _check_edit(raw, number, total)
+        except NothingToChange:
+            if idle + 1 == total:
+                raise
+            idle += 1                                     # beside edits that do change something it is only left out
+            outcome.notes.append(f"{_where(number, total)} was left out: its target and its replacement are identical.")
+            continue
         exact_only = every or expected is not None
         pass_name, matches = locate(current, target, exact_only)
         if not matches:

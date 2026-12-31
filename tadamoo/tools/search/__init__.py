@@ -482,6 +482,9 @@ def _fetch_once(url: str, allow_private: bool, user_agent: str) -> Dict[str, Any
             if resp.status in (404, 410):
                 raise PageError(f"the page answered {resp.status} {resp.reason}. This address does not exist: do not guess addresses, open the ones "
                                 "search_web returned or the links on pages you opened")
+            if resp.status in (401, 403):
+                raise PageError(f"the page answered {resp.status} {resp.reason}: this site does not let programs read it, and asking again gives the same answer. "
+                                "Use another source, or open the page in the browser if the task needs this very one")
             if resp.status >= 400:
                 raise PageError(f"the page answered {resp.status} {resp.reason}")
             content_type = (resp.getheader("Content-Type") or "").split(";")[0].strip().lower()

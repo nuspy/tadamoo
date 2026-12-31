@@ -195,7 +195,20 @@ def coerce_arguments(schema: Dict[str, Any], arguments: Any) -> Tuple[Any, bool]
         if isinstance(spec, dict):
             out[key], did = coerce_value(spec, value)
             changed = changed or did
+    changed = _put_back(schema, props, out) or changed
     return (out if changed else arguments), changed
+
+
+def _put_back(schema: Dict[str, Any], props: Dict[str, Any], out: Dict[str, Any]) -> bool:
+    """A text written in the place of a choice: the one required text is missing and one optional choice holds something that is none of its values
+    (`run_code` with the code in `language`). The text goes where it belongs and the choice is left to the tool. True when it was done."""
+    required = schema.get("required") or []
+    missing = [k for k in required if k not in out]
+    misplaced = [k for k, v in out.items() if isinstance(v, str) and (props.get(k) or {}).get("enum") and v.strip().lower() not in props[k]["enum"] and k not in required]
+    if len(missing) != 1 or len(misplaced) != 1 or (props.get(missing[0]) or {}).get("type") != "string" or (props.get(missing[0]) or {}).get("enum"):
+        return False
+    out[missing[0]] = out.pop(misplaced[0])
+    return True
 
 
 # -- names --------------------------------------------------------------------------------------------------
