@@ -648,6 +648,58 @@ def test_deleting_a_conversation_takes_away_its_process_history_and_files_and_le
             mgr.delete(bad)
 
 
+def _memories(tmp_path):
+    from tadamoo.forget import Forgetter
+    from tadamoo.past import PastIndex
+    from tadamoo.personal_memory import PersonalMemory
+    past, memory = PastIndex(tmp_path / "past.db"), PersonalMemory(tmp_path / "pm", key=bytes(range(32)))
+    memory.set_settings({"learn_long": True, "learn_short": True})
+    return past, memory, Forgetter(past, memory)
+
+
+def test_a_deleted_conversation_is_no_longer_found_nor_remembered(make, ws, tmp_path):
+    past, memory, forgetter = _memories(tmp_path)
+    mgr = make(past=past, forgetter=forgetter)
+    sid, other = mgr.create(ws, title="viaggio")["id"], mgr.create(ws, title="lavoro")["id"]
+    for one in (sid, other):
+        mgr.send(one, "il traghetto per Zanzibar")
+        until(lambda: past.info(one))
+    memory.add("long", "interests", "Travels to Zanzibar", conversation=sid)
+    memory.add("long", "tastes", "Likes boats", conversation=sid)
+    memory.add("long", "tastes", "Likes boats", conversation=other)
+    assert past.set_card(sid, "CARD: Zanzibar", "model")
+    out = mgr.delete(sid)
+    assert out["deleted"] == sid and out["forgotten"]["chunks"] >= 2 and out["forgotten"]["notes"] == 1
+    assert {h["session"] for h in past.search("Zanzibar")} == {other} and past.card_of(sid) is None
+    assert [i["text"] for i in memory.items()] == ["Likes boats"]
+
+
+def test_a_conversation_deleted_while_it_is_being_indexed_does_not_come_back(make, ws, tmp_path):
+    past, _memory, forgetter = _memories(tmp_path)
+    mgr = make(past=past, forgetter=forgetter)
+    sid = mgr.create(ws, title="viaggio")["id"]
+    mgr.send(sid, "il traghetto per Zanzibar")
+    until(lambda: past.info(sid))
+    store = past.add_session
+
+    def slow(session, messages, **kw):
+        messages = list(messages)
+        mgr.delete(sid)                                                         # the person deletes it between the reading and the writing
+        return store(session, messages, **kw)
+    past.add_session = slow
+    assert mgr.index_past(sid) is False
+    assert past.info(sid) is None and past.search("Zanzibar") == []
+
+
+def test_a_deletion_that_cannot_reach_the_memories_says_so(make, ws):
+    class Broken:
+        def forget(self, sid):
+            raise OSError("locked")
+    mgr = make(forgetter=Broken())
+    sid = mgr.create(ws)["id"]
+    assert mgr.delete(sid) == {"deleted": sid, "not_forgotten": "OSError"}
+
+
 def test_a_branch_copies_the_history_up_to_a_request_and_leaves_the_first_alone(make, ws):
     mgr = make()
     sid = mgr.create(ws, title="plan")["id"]

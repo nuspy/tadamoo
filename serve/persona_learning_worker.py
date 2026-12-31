@@ -26,6 +26,10 @@ MAX_LINES = 40                  # lines of a model-only conversation that are ha
 LINE_CHARS = 4000
 
 
+class _Dropped(Exception):
+    """The conversation left the queue while it was being read."""
+
+
 class PersonaLearningWorker:
     def __init__(self, store: PersonaStore, client: Callable[[], Any], free: Callable[[], bool], source: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None,
                  poll_s: float = POLL_S, clock: Callable[[], float] = time.time) -> None:
@@ -137,9 +141,14 @@ class PersonaLearningWorker:
             reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param(USE, "timeout_s"),
                                            response_format={"type": "json_object"}, extra={**function_levels.extra("persona_learning"), **side})
             self.last = self.clock()
+            if not any(j.get("id") == job["id"] for j in memory.queue(MAX_QUEUE)):
+                raise _Dropped()                               # forgotten or deleted while the model was reading it: nothing is kept
             return reply["choices"][0]["message"].get("content") or ""
         try:
             result = self.learner.learn(slug, conversation, messages, ask)
+        except _Dropped:
+            self._finish(key, job["id"], {"outcome": "not_learned"})
+            return True
         except _NotNow:
             return False                                       # the card is busy: it looks again a little later
         except Exception as exc:                               # the model is unloaded or gone: the job waits

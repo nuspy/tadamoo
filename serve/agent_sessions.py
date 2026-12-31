@@ -1492,6 +1492,12 @@ class SessionManager:
                 live.after_ready = [dict(unconfirmed)]
             return live
 
+    def forget_unconfirmed(self, sid: str) -> None:
+        """The message the conversation had not taken when the server stopped is not given to it again: the caller sends it in its own way."""
+        with self._lock:
+            if self._unconfirmed.pop(sid, None) is not None:
+                self._set(self._record(sid), unconfirmed=None)
+
     # -- what the process says ---------------------------------------------------------------------------
 
     def _push(self, sid: str, event: Dict[str, Any]) -> None:
@@ -2098,9 +2104,10 @@ class SessionManager:
             self.past.add_session(sid, messages, title=rec.get("title") or "", project="" if chat else Path(workspace).name,
                                   kind="routine" if routine else "chat" if chat else "agent", routine=routine, at=rec.get("updated") or time.time())
             with self._lock:
-                if self._record(sid).get("private"):          # marked private while it was being indexed
-                    self.past.drop(sid)
-                    return False
+                now = next((r for r in self.records if r["id"] == sid), None)
+            if now is None or now.get("private"):             # deleted, or marked private, while it was being indexed
+                self.past.drop(sid)
+                return False
             return True
         except Exception:
             return False                                        # the index never gets in the way of the conversation
@@ -2156,6 +2163,10 @@ class SessionManager:
                 self.learn({"text": text, "project": heard["project"], "conversation": sid, "searches": heard["searches"] if last else []})
             except Exception:
                 pass                                          # learning never gets in the way of the conversation
+        with self._lock:
+            here = any(r["id"] == sid for r in self.records)
+        if not here and self.forgetter is not None:           # deleted while its words were being handed over: they are taken back
+            self.forgetter.keep_out(sid)
 
     def _skill_source(self, sid: str, turns: Any) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """The requests the person chose (by number, as the page counts them) and the steps taken to answer them."""
@@ -2975,8 +2986,8 @@ class SessionManager:
         return {"forgotten": self.forgetter.forget(sid)}
 
     def delete(self, sid: str) -> Dict[str, Any]:
-        """Takes a conversation away for good: its process, its saved messages, the files attached to it and made in it, and its own copy
-        of the folder with whatever was not applied. The branches made from it stay, as conversations of their own."""
+        """Takes a conversation away for good: its process, its saved messages, the files attached to it and made in it, its own copy
+        of the folder with whatever was not applied, its pieces in the index of earlier conversations and what was learned only from it. The branches made from it stay, as conversations of their own."""
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(sid)):
             raise RunError("That conversation is not in the list any more.", "gone")
         with self._lock:
@@ -3018,7 +3029,15 @@ class SessionManager:
                 pass                                           # a file still held stays; the conversation is gone all the same
         self.nodes.keep(leaves)                                 # the messages only this conversation had go with it
         self._registry(rec.get("workspace"))
-        return {"deleted": sid}
+        if self.forgetter is None:
+            return {"deleted": sid}
+        with self._lock:
+            self._said.pop(sid, None)
+        try:                                                    # after the record is gone, so nothing under way puts it back
+            return {"deleted": sid, "forgotten": self.forgetter.forget(sid)}
+        except Exception as exc:                                # the index or the memories could not be written: said, not hidden
+            print(f"[server] warning: the conversation {sid} was deleted but not taken out of the memories: {type(exc).__name__}", flush=True)
+            return {"deleted": sid, "not_forgotten": type(exc).__name__}
 
     def _own_leftovers(self, rec: Dict[str, Any], sid: str) -> Optional[Path]:
         """The folder of its own a Chat conversation worked in (`chat-workspace/<id>`), or None: a project folder, a copy or a shared folder is

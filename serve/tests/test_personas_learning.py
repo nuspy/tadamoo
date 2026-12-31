@@ -123,6 +123,21 @@ def test_made_private_after_the_turn_the_job_is_dropped_before_the_model_is_aske
     assert w.step() is True and model.calls == [] and learned(tmp_path) == []
 
 
+def test_a_conversation_forgotten_while_the_model_reads_it_leaves_nothing(tmp_path):
+    model = Model()
+    w, clock, _ = make(tmp_path, model)
+    answer = model.chat_completion
+
+    def slow(messages, **kw):
+        Forgetter(None, None, personas=w.store).forget("c1")                       # the person deletes the conversation meanwhile
+        return answer(messages, **kw)
+    model.chat_completion = slow
+    w.touch("c1", "maria")
+    clock.now += 10_000
+    assert w.step() is True and len(model.calls) == 1 and learned(tmp_path) == []
+    assert w.last_run["outcome"] == "not_learned" and store(tmp_path).memory("maria").queue_len() == 0
+
+
 def test_a_conversation_that_changed_personality_or_is_gone_teaches_nothing(tmp_path):
     model = Model()
     w, clock, held = make(tmp_path, model, conversation={"persona": "gino", "private": False, "messages": TALK})
