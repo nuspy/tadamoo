@@ -848,6 +848,9 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     permissions = PermissionManager(level=level, plan_mode=plan, confirm_callback=cfg.confirm,
                                     sensitive_data=secrets.sensitive)       # asked at each call: the vault may gain entries later
     permissions.two.set_level(cfg.rule_of_two)
+    from tadamoo import own_code, selfgit, selfstudy
+    copy = selfgit.settings(cfg.self_dir) if cfg.self_dir else None
+    permissions.own_code = own_code.watcher([selfstudy.ROOT, copy["path"] if copy else None], workspace)       # changed or installed only with the person's yes, at Auto too
     permissions.safe_commands = clean_list(cfg.safe_commands)
     for pattern in cfg.deny:
         permissions.add_rule(pattern, "deny")

@@ -253,6 +253,8 @@ def question_source(payload: Dict[str, Any]) -> Dict[str, Any]:
     named = ""
     if payload.get("hook"):
         named = "hook"                                  # the person's own hook asked for their decision: it waits for them where nobody watches
+    elif payload.get("own_code"):
+        named = "own_code"                              # a change of TaDaMoo itself is made and installed only with the person's yes
     elif payload.get("instructions"):
         named = "instructions"                          # orders found in outside text are the person's to authorize, also where nobody watches
     elif kind == "payment":
@@ -279,7 +281,7 @@ def unattended_confirm(board: Callable[[str, Dict[str, Any]], bool]) -> Callable
     """With the approvals on the server's board and nobody watching: a call is approved at once unless it is a named exception,
     which goes to the board and waits there for the person."""
     def confirm(tool: str, arguments: Dict[str, Any]) -> bool:
-        if question_source({"kind": "permission", "tool": tool})["named"]:
+        if question_source({"kind": "permission", "tool": tool, "own_code": arguments.get("own_code")})["named"]:
             return board(tool, arguments)
         return True
     return confirm
@@ -732,7 +734,8 @@ class Session:
         hooked = arguments.get("hook_asks")                           # set when a hook of the person's asks before the call
         heard = arguments.get("instructions_from")                    # set when text from outside gave orders to the AI: the person authorizes them or not
         outside = arguments.get("outside_workspace")                  # set when a file tool reaches a path outside the working folder
-        arguments = {k: v for k, v in arguments.items() if k not in ("rule_of_two", "instructions_from", "hook_asks", "outside_workspace")}
+        own = arguments.get("own_code")                               # set when the call changes TaDaMoo's own code, or installs such a change
+        arguments = {k: v for k, v in arguments.items() if k not in ("own_code", "rule_of_two", "instructions_from", "hook_asks", "outside_workspace")}
         shown = json.dumps(arguments, ensure_ascii=False)[:300]
         app = APP_CALL.get()
         if app:                                                       # an app's own call, when the person chose that it is asked about: the question says whose
@@ -741,6 +744,15 @@ class Session:
             answer = self._ask({"mode": "confirm", "kind": "permission", "tool": tool, "arguments": arguments, "hook": hooked,
                                 "question": f"A hook of yours asks before this call ({hooked}). Allow {tool} {shown}?",
                                 "options": [{"label": "Allow this call", "value": "confirm"}, {"label": "Deny", "value": "cancel"}]})
+            return answer == "confirm"
+        if own:
+            if self._call_key(tool, arguments) in self._granted:           # allowed after it was left pending
+                self._granted.remove(self._call_key(tool, arguments))
+                return True
+            asks = "install a change of TaDaMoo itself" if own == "install" else "change TaDaMoo's own code"
+            answer = self._ask({"mode": "confirm", "kind": "permission", "tool": tool, "arguments": arguments, "own_code": own,
+                                "question": f"The model wants to {asks}. Allow it in this conversation? The call that asks: {tool} {shown}",
+                                "options": [{"label": "Allow", "value": "confirm"}, {"label": "Deny", "value": "cancel"}]})
             return answer == "confirm"
         if heard:
             if self._call_key(tool, arguments) in self._granted:           # authorized after it was left pending
