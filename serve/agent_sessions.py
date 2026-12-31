@@ -2112,6 +2112,22 @@ class SessionManager:
         except Exception:
             return False                                        # the index never gets in the way of the conversation
 
+    def said_between(self, start: float, end: float) -> List[Dict[str, Any]]:
+        """What was said from `start` to `end` in each conversation that may be remembered (the ones the index of earlier conversations takes), for the
+        diary: {"id", "title", "messages"}, the oldest first. A branch counts from when it was made: what it copied belongs to the first one."""
+        with self._lock:
+            rows = [dict(r) for r in self.records if not r.get("private") and (r.get("updated") or 0) >= start and (r.get("created") or 0) < end
+                    and (r["id"] in self._routine_runs or not (r["id"] in self._no_learning or r.get("unattended")))]
+        out = []
+        for rec in rows:
+            try:
+                messages = [m for m in self.history(rec["id"])["messages"] if max(start, rec.get("created") or 0) <= (m.get("ts") or 0) < end]
+            except (RunError, OSError, ValueError):
+                continue                                        # deleted meanwhile
+            if messages:
+                out.append({"id": rec["id"], "title": rec.get("title") or "", "messages": messages})
+        return sorted(out, key=lambda c: c["messages"][0]["ts"])
+
     def _index_and_card(self, sid: str) -> None:
         if self.index_past(sid) and self.cards is not None:
             try:

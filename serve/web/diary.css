@@ -1,0 +1,15 @@
+/* Settings > Memories: the diary. The switches and the notes' look come from memories.css. */
+.di-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.di-bar input { flex: 1 1 220px; min-height: 44px; padding: 6px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 16px; }
+.di-bar .btn, .di-page .btn { min-height: 44px; }
+.di-page { padding: 14px 0; border-top: 1px solid var(--line); }
+.di-page h3 { margin: 0 0 6px; }
+.di-page h4 { margin: 12px 0 2px; color: var(--fg-2); font-size: 14px; }
+.di-open { margin: 0; max-width: 75ch; line-height: 1.6; overflow-wrap: anywhere; }
+.di-lines { list-style: none; margin: 0; padding: 0; }
+.di-lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 0; }
+.di-lines li > span { flex: 1 1 260px; max-width: 75ch; line-height: 1.5; overflow-wrap: anywhere; }
+.di-closed { color: var(--fg-2); }
+.di-acts { display: flex; gap: 8px; }
+.di-acts .btn { min-width: 44px; }
+@media (max-width: 520px) { .di-lines li { padding: 8px 0; } }

@@ -37,6 +37,7 @@ SPACES: Dict[str, Dict[str, Tuple[Tuple[str, ...], Dict[str, Any]]]] = {
     "notes": {"search": (("recall",), {}), "add": (("remember",), {}), "forget": (("forget",), {})},
     "projects": {"list": (("project_notes",), {}), "notes": (("project_notes",), {})},
     "me": {"recall": (("recall_about_user",), {})},
+    "diary": {"read": (("read_diary",), {})},
     "past": {"search": (("search_past",), {}), "open": (("open_past",), {})},
     "skills": {"find": (("find_capability",), {"kind": "skill"}), "load": (("load_skill", "load_capability"), {}), "create": (("create_skill",), {})},
     "caps": {"find": (("find_capability",), {}), "load": (("load_capability",), {})},

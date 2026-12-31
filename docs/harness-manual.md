@@ -233,13 +233,15 @@ The agent can keep short notes about a project and read them in later conversati
 
 ## 8a. Your own memories
 
-Besides the notes about a project, the assistant can keep two memories about **you**, in *Settings > Memories*. **Nothing is learned or used until you switch it on there.**
+Besides the notes about a project, the assistant can keep two memories about **you**, in *Settings > Memories*. **They are on from the start: there you switch them off.**
 
 - **Long-term memory:** what changes slowly. Sections: who you are, where you live, people, companies, business partners, character, tastes, interests,
   values, how you think, the foundations of your thinking, emotions, and one short card that sums you up. A note does not expire.
 - **Short-term memory:** what happened lately. Sections: facts, searches, topics, projects (the state of what you build in the Agentic coding tab). Notes are kept until you
   delete them, but only those seen in the last 21 days (you can change the number) go into answers. To use older ones, ask the assistant to look further back:
   it then searches all of them (`recall_about_user`).
+- **Tidying up:** once a day the notes that say the same are joined, and what will stay true goes from the short-term memory to the long-term one. No note is deleted because it is old.
+- **Diary:** one page a day written by TaDaMoo in the first person, with the conversation each line comes from ([diary.md](diary.md)). Private conversations stay out.
 - **Learning** (a switch for each memory). What you write is kept in an encrypted queue and, when the GPU has had nothing to do for a few seconds, a separate
   model call decides what is worth keeping and in which section. It reads only your own messages and the searches done for you, never an answer, a page, a file
   or a tool result, and it never touches a note you wrote or confirmed. Notes that look like a secret (card numbers, passwords, keys) or like an order to

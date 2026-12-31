@@ -326,6 +326,11 @@ short_days ; i 1 36500 ; me.days.short+me.days.help.short ; days giorni
 weights ; j ; me.w.title+me.w.help ; weight peso
 """, base="settings", tags="memory memoria memorie")
 
+group("diary", "The diary", "/api/diary", "/api/diary/settings", '{"$K": "$V"}', "Settings > Memories > Diary", "from the next message", """
+write ; b ; di.write+di.write.help ; diary diario
+use ; b ; di.use+di.use.help ; diary diario
+""", base="settings", tags="diary diario memory memoria")
+
 group("memory_cloud", "Personal memories outside this PC", "/api/memories", "/api/memories/settings", '{"$K": "$V"}', "Settings > Memories > Models that are not on this PC", "from the next message", """
 cloud_ok ; b ; =Send the memories to models outside this PC|Manda le memorie a modelli fuori da questo PC|The notes about the person leave this PC with a request served by an outside provider. ; cloud privacy
 """, base="settings", who="person", tags="memory memoria privacy cloud")

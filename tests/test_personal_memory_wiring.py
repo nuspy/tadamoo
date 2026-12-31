@@ -92,3 +92,27 @@ def test_a_routed_client_says_whether_it_stays_on_this_pc():
     assert RoutedClient("executor", Registry([None], {}), object()).stays_local() is True
     assert RoutedClient("executor", Registry(["p1"], {"p1": here}), object()).stays_local() is True
     assert RoutedClient("executor", Registry(["p1", "p2"], {"p1": here, "p2": away}), object()).stays_local() is False
+
+
+def test_the_diary_comes_in_at_the_start_and_leaves_the_pc_only_with_the_memories(tmp_path):
+    from tadamoo.diary import Diary
+    diary = Diary(tmp_path / "pm", key_dir=tmp_path / "keys")
+    day = diary.day_to_write()
+    diary.add_lines(day, "c1", "the boat", [{"section": "facts", "text": "I helped to paint the boat"}])
+    diary.finish(day, "We painted the boat.")
+    here = [True]
+
+    class Model:
+        def stays_local(self):
+            return here[0]
+    built, notes = built_with(tmp_path, client=Model())
+    try:
+        assert "read_diary" in built.agent.tools.names()
+        assert "We painted the boat." in built.retrieved_message("hello")["content"]
+        assert built.retrieved_message("hello", memories=False) is None
+        here[0] = False
+        assert built.retrieved_message("hello") is None
+        notes.set_settings({"cloud_ok": True})
+        assert "We painted the boat." in built.retrieved_message("hello")["content"]
+    finally:
+        built.close()

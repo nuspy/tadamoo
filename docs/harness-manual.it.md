@@ -244,13 +244,15 @@ L'agente può tenere appunti brevi su un progetto e rileggerli nelle conversazio
 
 ## 8a. Le tue memorie
 
-Oltre alle note su un progetto, l'assistente può tenere due memorie su **di te**, in *Impostazioni > Memorie*. **Nulla viene imparato o usato finché non lo accendi lì.**
+Oltre alle note su un progetto, l'assistente può tenere due memorie su **di te**, in *Impostazioni > Memorie*. **Sono accese dall'inizio: lì le spegni.**
 
 - **Memoria a lungo termine:** ciò che cambia lentamente. Sezioni: chi sei, dove vivi, persone, aziende, partner economici, carattere, gusti, interessi, valori,
   come pensi, i fondamenti del tuo pensiero, emozioni, e una breve scheda che ti riassume. Una nota non scade.
 - **Memoria a breve termine:** ciò che è successo da poco. Sezioni: fatti, ricerche, argomenti, progetti (lo stato di ciò che costruisci nella scheda Agentic coding). Le
   note restano finché non le cancelli, ma nelle risposte entrano solo quelle viste negli ultimi 21 giorni (il numero si cambia). Per usare le più vecchie chiedi
   all'assistente di guardare più indietro: allora cerca in tutte (`recall_about_user`).
+- **Riordino:** una volta al giorno le note che dicono la stessa cosa si uniscono e ciò che resterà vero passa dalla memoria breve a quella lunga. Nessuna nota viene cancellata perché è vecchia.
+- **Diario:** una pagina al giorno scritta da TaDaMoo in prima persona, con la conversazione da cui viene ogni riga ([diary.md](diary.md)). Le conversazioni private restano fuori.
 - **Imparare** (un interruttore per ogni memoria). Ciò che scrivi resta in una coda cifrata e, quando la GPU non ha avuto nulla da fare per qualche secondo, una
   chiamata separata al modello decide cosa vale la pena tenere e in quale sezione. Legge solo i tuoi messaggi e le ricerche fatte per te, mai una risposta, una pagina,
   un file o il risultato di uno strumento, e non tocca mai una nota scritta o confermata da te. Le note che sembrano un segreto (numeri di carta, password, chiavi) o un

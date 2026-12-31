@@ -1,6 +1,6 @@
 # Setting dictionary
 
-Everything of TaDaMoo that can be configured: 616 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
+Everything of TaDaMoo that can be configured: 622 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
 
 ## How to use it without reading it whole
 
@@ -45,7 +45,7 @@ This file is long. Never load all of it.
 - `chat.*` (36): Inference settings of the conversations
 - `chat_access.*` (9): What a new conversation may reach
 - `chat_billion.*` (3): Billion Context in a preset
-- `function.*` (33): How long each small job thinks
+- `function.*` (34): How long each small job thinks
 - `load.*` (80): How a model is loaded (load profiles of the local engine)
 - `strata.*` (9): How a model is loaded by Strata (RTX 20, 30, 40, AMD, Intel, Apple)
 - `load_profile.*` (3): The load profiles and the inference presets themselves
@@ -72,9 +72,10 @@ This file is long. Never load all of it.
 - `permission.*` (3): What the agent may do without asking, by channel
 - `assistant.*` (10): Questions, suggestions and the watch for loops
 - `switches.*` (3): Technical session, work until done, next steps
-- `technical_job.*` (88): The jobs of the technical session, one by one
+- `technical_job.*` (91): The jobs of the technical session, one by one
 - `checks.*` (6): Checks before an answer ends
 - `memory.*` (7): Personal memories
+- `diary.*` (2): The diary
 - `memory_cloud.*` (1): Personal memories outside this PC
 - `notes.*` (6): Project notes and wiki
 - `coding.*` (1): Agentic coding: the checks of a folder
@@ -757,6 +758,19 @@ This file is long. Never load all of it.
 - default: `"none"`
 - file: `presets.json` → `presets.<preset>.settings.fx_chat_summary`
 - read: `GET /api/inference/profiles` `fx_chat_summary`
+- write: `POST /api/profiles` `$PRESET`
+- applies: in new conversations and in the open ones that follow that preset; with target `conversation` only in this one, from its next message
+- page: Settings > Assistant > Starting values of the conversations > Functions
+- who: agent
+
+### function.diary
+- tags: #inference #thinking #functions #funzioni #reasoning #function
+- name: Writing the diary / Scrittura del diario
+- what: How much the model thinks for this small job of the program: none is the fastest; higher is slower and more careful.
+- values: `e none,low,medium,high,max` one of none, low, medium, high, max
+- default: `"none"`
+- file: `presets.json` → `presets.<preset>.settings.fx_diary`
+- read: `GET /api/inference/profiles` `fx_diary`
 - write: `POST /api/profiles` `$PRESET`
 - applies: in new conversations and in the open ones that follow that preset; with target `conversation` only in this one, from its next message
 - page: Settings > Assistant > Starting values of the conversations > Functions
@@ -5028,6 +5042,45 @@ This file is long. Never load all of it.
 - page: Settings > Assistant > Technical session
 - who: agent
 
+### technical_job.diary
+- tags: #technical #tecnica #jobs #lavori #job
+- name: Writing the diary / Scrivere il diario
+- what: When a day is over, reads its conversations one at a time and writes the page of the diary.
+- values: `b` true or false
+- default: `true`
+- file: `side_uses.json` → `diary.on`
+- read: `GET /api/side-uses` `uses[id=diary].on`
+- write: `POST /api/side-uses` `{"use": "diary", "on": "$V"}`
+- applies: at the next call of that job
+- page: Settings > Assistant > Technical session
+- who: agent
+
+### technical_job.diary.max_tokens
+- tags: #technical #tecnica #jobs #lavori #limit #job
+- name: Writing the diary: Longest answer, in tokens / Scrivere il diario: Risposta più lunga, in token
+- what: A limit of this job: Longest answer, in tokens. When a day is over, reads its conversations one at a time and writes the page of the diary.
+- values: `i 200 4000` a whole number from 200 to 4000
+- default: `1500`
+- file: `side_uses.json` → `diary.params.max_tokens`
+- read: `GET /api/side-uses` `uses[id=diary].params[key=max_tokens].value`
+- write: `POST /api/side-uses` `{"use": "diary", "params": {"max_tokens": "$V"}}`
+- applies: at the next call of that job
+- page: Settings > Assistant > Technical session
+- who: agent
+
+### technical_job.diary.timeout_s
+- tags: #technical #tecnica #jobs #lavori #limit #job
+- name: Writing the diary: Time given to one call, in seconds / Scrivere il diario: Tempo concesso a una chiamata, in secondi
+- what: A limit of this job: Time given to one call, in seconds. When a day is over, reads its conversations one at a time and writes the page of the diary.
+- values: `f 10 600` a number from 10 to 600
+- default: `180`
+- file: `side_uses.json` → `diary.params.timeout_s`
+- read: `GET /api/side-uses` `uses[id=diary].params[key=timeout_s].value`
+- write: `POST /api/side-uses` `{"use": "diary", "params": {"timeout_s": "$V"}}`
+- applies: at the next call of that job
+- page: Settings > Assistant > Technical session
+- who: agent
+
 ### technical_job.conversation_card
 - tags: #technical #tecnica #jobs #lavori #job
 - name: Cards for past conversations / Schede delle conversazioni passate
@@ -5992,6 +6045,34 @@ This file is long. Never load all of it.
 - write: `POST /api/memories/settings` `{"weights": "$V"}`
 - applies: from the next message
 - page: Settings > Memories
+- who: agent
+
+## The diary
+
+### diary.write
+- tags: #diary #diario #memory #memoria
+- name: Write the diary / Scrivi il diario
+- what: Each day gets its page after midnight, or at the next start. Off: no new pages; the ones there are stay.
+- values: `b` true or false
+- default: `true`
+- file: `personal-memory/diary-settings.json` → `write`
+- read: `GET /api/diary` `settings.write`
+- write: `POST /api/diary/settings` `{"write": "$V"}`
+- applies: from the next message
+- page: Settings > Memories > Diary
+- who: agent
+
+### diary.use
+- tags: #diary #diario #memory #memoria
+- name: Use the diary in conversations / Usa il diario nelle conversazioni
+- what: A conversation starts knowing how the last three days went and what is still open, and can read any other day.
+- values: `b` true or false
+- default: `true`
+- file: `personal-memory/diary-settings.json` → `use`
+- read: `GET /api/diary` `settings.use`
+- write: `POST /api/diary/settings` `{"use": "$V"}`
+- applies: from the next message
+- page: Settings > Memories > Diary
 - who: agent
 
 ## Personal memories outside this PC

@@ -107,6 +107,16 @@ class Studies:
             out.append({**row, "study": status, "proposal": short, "install": self.install_of(row["key"]) if found is not None else None})
         return out
 
+    def changes_between(self, start: float, end: float, language: str = "en") -> list:
+        """What changed in TaDaMoo's own code in that time, said in the first person for the diary."""
+        said = {"installed": ("I changed my own code: {0}.", "Ho cambiato il mio codice: {0}."), "reverted": ("I took a change of my own code back out: {0}.", "Ho tolto una modifica al mio codice: {0}.")}
+        out = []
+        for row in self._limits().rows():
+            now, found = self.install_of(row["key"]) or {}, selfstudy.load(self.dir, row["key"])
+            if now.get("state") in said and start <= float(now.get("at") or 0) < end:
+                out.append(said[now["state"]][language == "it"].format(((found or {}).get("proposal") or {}).get("title") or row.get("what") or row["key"]))
+        return out
+
     # -- the accepted change in the self-development copy ----------------------------------------------------
 
     def copy_ready(self) -> bool:

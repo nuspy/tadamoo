@@ -65,6 +65,7 @@ USES: Tuple[Use, ...] = (
     Use("longform"),
     Use("memory_extract", params=(Param("max_tokens", 900, 200, 4000), Param("timeout_s", 120, 10, 600, False)), prompt="tadamoo.memory_extract:SYSTEM"),
     Use("memory_consolidate", params=(Param("max_tokens", 1500, 200, 4000), Param("timeout_s", 120, 10, 600, False)), prompt="tadamoo.memory_consolidate:SYSTEM"),
+    Use("diary", params=(Param("max_tokens", 1500, 200, 4000), Param("timeout_s", 180, 10, 600, False)), prompt="tadamoo.diary:LINES_SYSTEM"),
     Use("conversation_card", needs_session=True,
         params=(Param("max_tokens", 600, 200, 2000), Param("timeout_s", 60, 10, 600, False), Param("idle_s", 300, 30, 7200), Param("gap_s", 20, 5, 600)),
         prompt="tadamoo.cards:SYSTEM"),

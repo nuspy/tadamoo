@@ -103,6 +103,7 @@ from tadamoo.importer import Importer, Spaces
 from tadamoo.skillmanager import SkillManager
 from tadamoo.skillmanager.jobs import Jobs
 from tadamoo.forget import Forgetter
+from tadamoo.diary import Diary, DiaryError
 from tadamoo.personal_memory import PersonalMemory, PersonalMemoryError
 from serve.lessons_api import LessonsApi, LessonsError
 from serve.learned_api import LearnedApi, LearnedError
@@ -110,6 +111,8 @@ from serve.bench_api import ACTIONS as BENCH_ACTIONS, BenchApi, BenchApiError
 from serve.memories_api import MemoriesApi
 from serve import export_api, traces_api
 from serve.exportdoc import ExportError
+from serve.diary_api import DiaryApi
+from serve.diary_worker import DiaryWorker
 from serve.memory_worker import MemoryWorker, gpu_free
 from tadamoo.personal_skills.store import SkillError
 from serve.routines_api import RoutinesApi
@@ -162,6 +165,8 @@ _FILE_OWNERS = None                                    # which conversation owns
 _PERSONAL = None                                      # the person's own memories (long-term and short-term), made on first use
 MEMORY_EXPORT = "memory-export"                        # the folder of the exported memories, in the user data folder
 _PAST = None                                          # the index of earlier conversations, made on first use
+_DIARY_STORE = None                                   # its encrypted pages
+_DIARY = None                                         # the diary (tadamoo/diary.py) with its writer
 _MEMORIES = None                                      # the Memories page's side of them
 _LESSONS = None                                       # the Lessons page's side
 _LEARNED = None                                       # the Learned capabilities page's side
@@ -320,6 +325,13 @@ def _resume_a2a(httpd) -> None:
         print(f"[server] warning: a2a: the tasks left halfway could not be taken up: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
 
+def _diary_store() -> Diary:
+    global _DIARY_STORE
+    if _DIARY_STORE is None:
+        _DIARY_STORE = Diary(userdata.path("personal-memory"), key_dir=userdata.path("vault"))
+    return _DIARY_STORE
+
+
 def stop_sessions() -> None:
     """The server ends: the conversations' processes end with it (the next start finds the conversations again)."""
     a2a_server.shutdown()
@@ -332,6 +344,8 @@ def stop_sessions() -> None:
         _ROUTINES.shutdown()
     if _MEM_WORKER is not None:
         _MEM_WORKER.stop()
+    if _DIARY is not None:
+        _DIARY.worker.stop()
     if _CARDS is not None:
         _CARDS.stop()
     if _PLANS is not None:
@@ -1487,6 +1501,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         return self._json(403, {"error": {"type": "forbidden", "message": "the memories are shown only on the PC the server runs on"}})
                     q = parse_qs(urlsplit(self.path).query)
                     self._json(200, self._memories().overview((q.get("q") or [""])[0][:200], (q.get("kind") or [""])[0], (q.get("section") or [""])[0]))
+            elif path == "/api/diary":
+                if self._authorized():
+                    if not settings.is_loopback(self.client_address[0]):
+                        return self._json(403, {"error": {"type": "forbidden", "message": "the diary is shown only on the PC the server runs on"}})
+                    q = parse_qs(urlsplit(self.path).query)
+                    try:
+                        self._json(200, self._diary().overview((q.get("before") or [""])[0], (q.get("q") or [""])[0][:200]))
+                    except DiaryError as e:
+                        self._json(400, {"error": {"type": "diary", "message": str(e)}})
             elif path in BENCH_GET:
                 if self._authorized():
                     self._benchmarks_get(path)
@@ -1970,7 +1993,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if path.startswith("/api/voice/"):
                 self._voice_post(path)
                 return
-            if path.startswith("/api/memories/"):
+            if path.startswith("/api/memories/") or path.startswith("/api/diary/"):
                 self._memories_post(path)
                 return
             if path.startswith("/api/lessons/"):
@@ -5093,7 +5116,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             return _CARDS
 
         def _forgetter(self) -> Forgetter:
-            return Forgetter(self._past(), self._personal(), userdata.path(MEMORY_EXPORT), self._personas().store)
+            return Forgetter(self._past(), self._personal(), userdata.path(MEMORY_EXPORT), self._personas().store, _diary_store())
 
         def _diagram_fix_post(self):
             """POST /api/diagram/fix: the page could not draw a diagram; the source and the library's message come back as a corrected source (empty when none)."""
@@ -5276,6 +5299,21 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except (ValueError, TypeError) as e:
                 return self._json(400, {"error": {"type": "past", "message": str(e)}})
 
+        def _diary(self) -> DiaryApi:
+            """The diary with its writer, which starts with the conversations it reads."""
+            global _DIARY
+            if _DIARY is None:
+                from tadamoo.client import TadamooClient
+                from tadamoo.llm import client_for
+                sessions = self._agent_sessions()
+                endpoint = f"http://127.0.0.1:{self.server.server_address[1]}"
+                worker = DiaryWorker(_diary_store(), lambda: client_for("memory", TadamooClient(base_url=endpoint, api_key=svc.api_key or None)),
+                                     lambda: gpu_free(svc, mine=worker.last), sessions.said_between,
+                                     lambda a, b: self._studies().changes_between(a, b, lang_mod.lang()))
+                _DIARY = DiaryApi(worker.diary, worker)
+                worker.start()
+            return _DIARY
+
         def _memories(self) -> MemoriesApi:
             global _MEMORIES
             if _MEMORIES is None:
@@ -5399,8 +5437,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
+                if path.startswith("/api/diary/"):
+                    return self._json(200, self._diary().post(path[len("/api/diary/"):], req))
                 return self._json(200, self._memories().post(path[len("/api/memories/"):], req))
-            except (PersonalMemoryError, ValueError, TypeError) as e:
+            except (DiaryError, PersonalMemoryError, ValueError, TypeError) as e:
                 return self._json(400, {"error": {"type": "memories", "message": str(e)}})
 
         def _export_post(self):
@@ -6065,6 +6105,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 _PERSONA_LEARNING.source = _SESSIONS.learning_source
                 _SESSIONS.plan_mods = lambda plan_id: self._plan_service().mods_of(plan_id)       # what a plan turns on or off among the mods
                 threading.Thread(target=_SESSIONS.index_all_past, name="past-backfill", daemon=True).start()      # the conversations saved before the index
+                self._diary()                             # writes the page of each day that is over
                 self._routines()                          # the clock of the routines starts with the conversations
             return _SESSIONS
 

@@ -459,6 +459,7 @@ class BuiltAgent:
     plan_gate: Optional[PlanGate] = None
     mode_switch: Optional[Callable[[str], None]] = None
     persona_use: Optional[Any] = None         # the personality this conversation speaks as (tadamoo/personas.py PersonaUse); its notes go in with the person's own
+    diary_days: Optional[Callable[[], Optional[str]]] = None    # the last days of the diary, for the start of the conversation (tadamoo/diary.py)
     persona_switch: Optional[Callable[[str], str]] = None           # the personality the person has now; returns the note for the model, empty when nothing changed
     persona_use: Optional[Any] = None         # the personality this conversation speaks as (tadamoo/personas.py PersonaUse); its notes go in with the person's own
     persona_switch: Optional[Callable[[str], str]] = None           # the personality the person has now; returns the note for the model, empty when nothing changed
@@ -539,6 +540,7 @@ class BuiltAgent:
             message["untrusted"] = True                  # notes the project kept may hold text taken from outside; the person's own memories do not
         for extra in ((self.personal.message(about_what) if memories and self.personal is not None else None),
                       (self.persona_use.message(about_what) if memories and self.persona_use is not None else None),
+                      (self.diary_days() if memories and self.diary_days is not None else None),
                       (related if memories else "")):
             if extra:
                 message = {**message, "content": message["content"] + "\n" + extra} if message else {"role": "user", "content": extra}
@@ -1113,13 +1115,17 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     memory = (MemoryStore(default_db_path(workspace), canonical_workspace(workspace)) if not cfg.data_dir else MemoryStore(data / "memory.db")) if cfg.use_memory else None
     if memory is not None:
         register_memory_tools(registry, memory)
-    personal = None
+    personal, diary_days = None, None
     if cfg.personal_memory_dir:
         from tadamoo.personal_memory import PersonalMemory, Recall, register_personal_tools
         notes = PersonalMemory(cfg.personal_memory_dir, key_dir=cfg.personal_memory_keys or None)
         stays = lambda: getattr(client, "stays_local", lambda: True)()           # the notes leave this PC only when the person allowed it
         personal = Recall(notes, local=stays)
         register_personal_tools(registry, notes, local=stays)
+        from tadamoo.diary import Diary, register_diary_tool
+        diary, may_leave = Diary(cfg.personal_memory_dir, key_dir=cfg.personal_memory_keys or None), lambda: notes.settings()["cloud_ok"] or stays()      # the diary leaves with the memories, or not at all
+        register_diary_tool(registry, diary, allowed=may_leave)
+        diary_days = lambda: diary.recent_message() if may_leave() else None
     persona_use = None
     if cfg.personas_dir:
         from tadamoo.personas import PersonaStore, PersonaUse
@@ -1435,7 +1441,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         return True
 
     return BuiltAgent(agent, sandbox, permissions, audit, memory, builder, cancel, data, kb, patterns=patterns, capabilities=capability_index, lsp=lsp_hub, payment_confirm=payment_confirm, browser=browser,
-                      plan_gate=plan_gate, mode_switch=switch_mode, visuals_switch=switch_visuals, persona_use=persona_use, persona_switch=switch_persona, project_recall=project_recall, knowledge_switch=switch_knowledge, role=role, checks_switch=switch_checks, personal=personal, take_place=take_place, take_terminal=take_terminal, terminal=shell_here,
+                      plan_gate=plan_gate, mode_switch=switch_mode, visuals_switch=switch_visuals, persona_use=persona_use, persona_switch=switch_persona, project_recall=project_recall, knowledge_switch=switch_knowledge, role=role, checks_switch=switch_checks, personal=personal, diary_days=diary_days, take_place=take_place, take_terminal=take_terminal, terminal=shell_here,
                       mcp=mcp_hub, mcp_errors=dict(mcp_hub.errors) if mcp_hub is not None else {}, refresh_budget=refresh_budget, technical=quick,
                       memory_min_score=cfg.memory_min_score, memory_notes=cfg.memory_notes, memory_budget_tokens=cfg.memory_budget_tokens, notices=notices,
                       skills=catalog, past=past)

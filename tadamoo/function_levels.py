@@ -18,6 +18,7 @@ PREFIX = "fx_"
 FUNCTIONS: Dict[str, Tuple[str, str, str]] = {
     "compaction": ("none", "Compattazione del contesto", "Context compaction"),
     "chat_summary": ("none", "Riassunto della conversazione", "Conversation summary"),
+    "diary": ("none", "Scrittura del diario", "Writing the diary"),
     "memory_consolidate": ("none", "Riordino delle memorie personali", "Tidying up personal memories"),
     "memory_extract": ("none", "Scrittura delle memorie personali", "Writing personal memories"),
     "memory_rank": ("none", "Scelta delle note di progetto", "Choosing project notes"),
