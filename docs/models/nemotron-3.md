@@ -49,8 +49,8 @@ names `pixtral`, with merges ignored for a piece that is a vocabulary entry.
 The routed experts live in the expert tier: in RAM, with the copies the card has room for. The dense part, the
 caches and the window scratch stay on the main card.
 
-- One card (`--gpu-mode` peer and split are refused) and one slot: the Mamba-2 state and conv history belong to
-  one sequence.
+- One card (`--gpu-mode` peer and split are refused). A slot is a session with a Mamba-2 state, conv history and
+  caches of its own; the windows of the slots run one after the other over the shared experts (`--max-running`).
 - A window is at most 8 tokens. A prompt is read a layer at a time over spans of up to 16,384 tokens through the
   MMQ products: the dense parts in chunks of 512 rows, the span's picks grouped by expert, and each expert the span
   routes to copied to the card once per layer and multiplied over all of its rows. A rest of fewer than 64 tokens,

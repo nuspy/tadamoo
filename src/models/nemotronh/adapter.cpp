@@ -36,8 +36,9 @@ public:
     model::ModelDesc describe(const GgufFile& g) const override { return describe_meta(g); }
     std::unique_ptr<model::LoadedModel> make_model() const override { return std::make_unique<NemotronModel>(); }
 
-    // One sequence: the Mamba-2 state and conv history are per sequence and the pass has no batch window.
-    int max_slots() const override { return 1; }
+    // A slot is a session with a Mamba-2 state, conv history, caches and scratch of its own; the windows of the slots run
+    // one after the other over the shared experts.
+    int max_slots() const override { return kMaxSlots; }
 
     model::TokenizerSpec tokenizer_spec() const override { return {"tokenizer.ggml.tokens", "nemotronh"}; }
 
@@ -57,6 +58,7 @@ public:
     program::grammar::ToolForm tool_form() const override { return program::qwen_tool_form(); }
 
 private:
+    static constexpr int kMaxSlots = 16;
     const char* name_;
 };
 

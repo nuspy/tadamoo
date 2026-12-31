@@ -46,7 +46,7 @@ A request's tokens are the same alone and batched (greedy) when every routed exp
 share) a token's bits can depend on where its experts ran, which depends on the cache's history, so outputs can differ in the
 last bits between runs and between alone and batched ([batching](architecture/batching.md#lossless-identity)).
 
-GLM and ERNIE run one slot and take no slot flag. Every slot can reach the whole `--max-context`; a request longer than that is refused
+Every slot can reach the whole `--max-context`; a request longer than that is refused
 with a 400 that names the length.
 
 Each slot normally keeps up to three checkpoints (end of the system prompt, last two turns), so requests that share a long system prompt read it once,

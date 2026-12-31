@@ -297,17 +297,19 @@ model::Result GlmModel::plan(const model::LoadRequest& req, core::LoadPlan& read
     if (context <= 0) context = 1024;
     // The start's flags and the caches' size, both of which the expert tier sizes itself against.
     req_ = req;
-    req_.sessions = 1;
+    req_.sessions = std::max(1, req.sessions);
     cache_bytes_ = cache_bytes(dims, (uint64_t) context, 1);
-    footprint_ = forward_footprint_bytes(g, pack_, wide_windows_asked());
+    footprint_ = forward_footprint_bytes(g, pack_, wide_windows_asked()) * (uint64_t) req_.sessions;   // every slot's pass keeps its own
     if (!ensure_tier(reads, err)) return {model::Status::Error, "glm5next: " + err};
     // A drafter that cannot open its tier is a loss of speed, not of correctness: every draft the engine would verify
     // simply never happens, and the pass says so once at load.
     std::string derr;
     if (!ensure_draft_tier(reads, derr)) basalt::log::warn("basalt glm5next", "%s", derr.c_str());
-    std::unique_ptr<model::ModelSession> s = make_session_impl(*this, dims, (uint64_t) context, 1, err);
-    if (!s) return {model::Status::Error, err};
-    sessions.push_back(std::move(s));
+    for (int i = 0; i < req_.sessions; ++i) {
+        std::unique_ptr<model::ModelSession> s = make_session_impl(*this, dims, (uint64_t) context, 1, err);
+        if (!s) return {model::Status::Error, err};
+        sessions.push_back(std::move(s));
+    }
     return {};
 }
 

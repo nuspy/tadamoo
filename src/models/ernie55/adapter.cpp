@@ -64,7 +64,7 @@ public:
     PreTokenizer pretokenizer() const override { return {"ernie55", pretok_ernie55}; }
     program::GpuModes gpu_modes() const override { return {kMaxSecondCards + 1, 2, 0}; }
     void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& out) const override { ErnieModel::plan_memory(ask, out); }
-    int max_slots() const override { return 1; }   // one slot: no slot flags
+    int max_slots() const override { return kMaxSlots; }   // a slot is a session with caches of its own; their windows run one after the other
 
     bool apply_flag(const model::FlagRow& row, const model::FlagValue& value, model::FlagArgs&, program::CommonOptions& o, int&) const override {
         if (row.id != model::Flag::draft_experts) return false;
@@ -111,6 +111,7 @@ public:
     }
 
 private:
+    static constexpr int kMaxSlots = 16;
     mutable bool draft_experts_given_ = false;
 };
 

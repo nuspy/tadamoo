@@ -227,12 +227,15 @@ model::Result NemotronModel::plan(const model::LoadRequest& req, core::LoadPlan&
     context_ = req.max_context > 0 ? req.max_context : g.context_length;
     if (context_ <= 0) context_ = 8192;
     req_ = req;
-    req_.sessions = 1;
+    req_.sessions = std::max(1, req.sessions);
     cache_bytes_ = state_bytes(g, (uint64_t) context_);
-    std::unique_ptr<model::ModelSession> s = make_session(*this, err);
-    if (!s) return {model::Status::Error, err};
+    // every slot has its states, caches and scratch on the card before the tier plans around what is left
+    for (int i = 0; i < req_.sessions; ++i) {
+        std::unique_ptr<model::ModelSession> s = make_session(*this, err);
+        if (!s) return {model::Status::Error, err};
+        sessions.push_back(std::move(s));
+    }
     if (!ensure_tier(reads, err)) return {model::Status::Error, "nemotronh: " + err};
-    sessions.push_back(std::move(s));
     return {};
 }
 

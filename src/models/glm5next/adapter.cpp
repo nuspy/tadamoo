@@ -45,9 +45,9 @@ public:
     std::unique_ptr<model::LoadedModel> make_model() const override { return std::make_unique<GlmModel>(); }
 
 
-    // One sequence: the KDA state and the conv window are per sequence and the model has no batch window, so it takes
-    // no slot flags.
-    int max_slots() const override { return 1; }
+    // A slot is a session with a KDA state, conv window, caches and pass of its own; the windows of the slots run one
+    // after the other over the shared experts.
+    int max_slots() const override { return kMaxSlots; }
 
     // The window's rows are the start's call: --spec 0 or 1 decodes one row at a time, --spec 2 asks the pack's next-n
     // block for a draft beside the token the model already picked (the block holds one, so more than 2 is that).
@@ -93,6 +93,9 @@ public:
         f.trigger = "<tool_call>";
         return f;
     }
+
+private:
+    static constexpr int kMaxSlots = 16;
 };
 
 }  // namespace

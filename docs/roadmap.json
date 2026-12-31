@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "31/12/2026 01:59",
+ "stamp": "31/12/2026 03:43",
  "groups": [
   {
    "id": "engine",
@@ -3821,7 +3821,7 @@
    "status": "none",
    "branch": "",
    "title": "Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot",
-   "summary": "30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`. 31 dicembre: Hyv3 (Hy-MT3) ha ora più slot, ciascuno con la sua sessione sopra gli esperti condivisi; provato sul motore vero a 1 e 2 slot con `tests/live/side_slot_gpu.py` (4 passi su 4) e con il nuovo `tests/live/multislot_gpu.py` (due conversazioni insieme non si mescolano). Hy-MT3 a temperatura 0 non dà sempre lo stesso testo nemmeno con un solo slot: è del modello. Restano Nemotron-H, ERNIE e GLM-5.",
+   "summary": "30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`. 31 dicembre: Hyv3 (Hy-MT3) ha ora più slot, ciascuno con la sua sessione sopra gli esperti condivisi; provato sul motore vero a 1 e 2 slot con `tests/live/side_slot_gpu.py` (4 passi su 4) e con il nuovo `tests/live/multislot_gpu.py` (due conversazioni insieme non si mescolano). Hy-MT3 a temperatura 0 non dà sempre lo stesso testo nemmeno con un solo slot: è del modello. Restano Nemotron-H, ERNIE e GLM-5. 31 dicembre notte: Nemotron-H, GLM-5 ed ERNIE hanno ora più slot (una sessione per slot sopra gli esperti condivisi; GLM-5 conta anche la memoria della propria passata per ogni slot). Nemotron-H provato sul motore vero con Nemotron 3 Nano NVFP4: `multislot_gpu.py` 4 passi su 4 (due conversazioni insieme non si mescolano, stesso testo di quando sono sole) e `side_slot_gpu.py` 4 su 4 (chiamate laterali 0,08 s accanto a una risposta di 5,3 s). GLM-5 ed ERNIE sono scritti e compilano ma NON provati: su questo PC non c'è un loro pacco. Per ERNIE il piano della memoria, il pool KV e le finestre del drafter erano già pensati per più sessioni.",
    "solved": [
     "Il flag è di tutti i modelli a più slot (tranne ernie55 e glm5next, che hanno uno slot solo).",
     "Muse Glimmer ha la sessione tecnica: provata sul motore vero con il test automatico (4 passi su 4).",
@@ -3832,7 +3832,8 @@
    "decisions": [],
    "risks": [
     "Gemma 4, Inkling 2, DeepSeek 4.1, Hy4 Flash, Mistral 5 e Qwen 3.5 prendono la stessa strada generica ma non ho il file del modello su questo PC: non provati.",
-    "Nei modelli con KV a pool lo slot laterale non riserva celle: se il pool è occupato da conversazioni, una chiamata corta fa parcheggiare una conversazione ferma, come ogni altra richiesta."
+    "Nei modelli con KV a pool lo slot laterale non riserva celle: se il pool è occupato da conversazioni, una chiamata corta fa parcheggiare una conversazione ferma, come ogni altra richiesta.",
+    "GLM-5 ed ERNIE a più slot non sono provati su un pacco vero (nessun pacco su questo PC)."
    ]
   },
   {
